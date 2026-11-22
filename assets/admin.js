@@ -295,10 +295,10 @@
       var el = $id('vis-' + key);
       if (!el) return;
       el.checked = vis[key] !== false; // default to visible
-      el.addEventListener('change', function() {
+      el.onchange = function() {
         if (!content.sectionVisibility) content.sectionVisibility = {};
         content.sectionVisibility[key] = el.checked;
-      });
+      };
     });
 
     var navKeys = ['work', 'lab', 'studio', 'music', 'about', 'contact', 'brand'];
@@ -306,10 +306,10 @@
       var el = $id('navvis-' + key);
       if (!el) return;
       el.checked = navVis[key] !== false; // default to visible
-      el.addEventListener('change', function() {
+      el.onchange = function() {
         if (!content.navVisibility) content.navVisibility = {};
         content.navVisibility[key] = el.checked;
-      });
+      };
     });
   }
 
@@ -666,6 +666,14 @@
       fg('Title',       'vf-title', v.title,       'text'),
       fg('Type',        'vf-type',  v.type,        'text', '', 'YouTube, Vimeo, Upload, etc.'),
       fg('YouTube / External URL', 'vf-url', v.url, 'url', 'form-full'),
+      '<div class="form-group form-full">',
+      '<label for="vf-aspect">Frame Aspect Ratio / Layout</label>',
+      '<select id="vf-aspect" style="width:100%;padding:10px 14px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:0.9rem">',
+      '<option value="auto"' + (!v.aspectRatio || v.aspectRatio === 'auto' ? ' selected' : '') + '>Auto-Detect (Shorts/Reels &rarr; Vertical 9:16, standard &rarr; Horizontal 16:9)</option>',
+      '<option value="vertical"' + (v.aspectRatio === 'vertical' ? ' selected' : '') + '>Vertical (9:16 Portrait / YouTube Shorts / IG Reels)</option>',
+      '<option value="horizontal"' + (v.aspectRatio === 'horizontal' ? ' selected' : '') + '>Horizontal (16:9 Widescreen)</option>',
+      '</select>',
+      '</div>',
       fg('Thumbnail URL (auto-filled for YouTube)', 'vf-thumb', v.thumbnail, 'url', 'form-full'),
       fgTA('Description', 'vf-desc', v.description, 3, 'form-full'),
       '</div>',
@@ -679,10 +687,11 @@
       '<div class="form-full" style="margin-top:16px"><button type="button" class="btn btn-danger btn-sm" id="del-video-btn">Delete this video</button></div>'
     ].join('');
 
-    bindLive(wrap, ['vf-title','vf-type','vf-url','vf-thumb','vf-desc','vf-fileurl'], function (val) {
+    bindLive(wrap, ['vf-title','vf-type','vf-url','vf-aspect','vf-thumb','vf-desc','vf-fileurl'], function (val) {
       v.title       = val['vf-title']   || '';
       v.type        = val['vf-type']    || '';
       v.url         = val['vf-url']     || '';
+      v.aspectRatio = val['vf-aspect']  || 'auto';
       v.thumbnail   = val['vf-thumb']   || '';
       v.description = val['vf-desc']    || '';
       v.fileUrl     = val['vf-fileurl'] || '';

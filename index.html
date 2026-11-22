@@ -30,6 +30,28 @@
   </head>
   <body>
 
+    <!-- ====== PUN-INTENDED 3D PRELOADER ====== -->
+    <div id="site-loader" class="site-loader" aria-live="polite">
+      <div class="loader-card">
+        <div class="loader-orbit">
+          <div class="loader-ring"></div>
+          <div class="loader-core">
+            <span class="loader-icon">&#127756;</span>
+          </div>
+        </div>
+        <div class="loader-text-group">
+          <p class="loader-pun" id="loader-pun">Hold your seats, compiling gravity...</p>
+          <div class="loader-track">
+            <div class="loader-bar" id="loader-bar-fill"></div>
+          </div>
+          <div class="loader-meta">
+            <span class="loader-status" id="loader-status">Streaming 3D cosmos</span>
+            <span class="loader-pct" id="loader-pct">0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Three.js background canvas -->
     <canvas id="hero-canvas" aria-hidden="true"></canvas>
 

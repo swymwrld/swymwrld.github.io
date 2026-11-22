@@ -49,6 +49,17 @@
   function isIGUrl(url) { return /instagram\.com/.test(String(url || '')); }
   function isYTUrl(url) { return /youtube\.com|youtu\.be/.test(String(url || '')); }
 
+  /* Check if video is vertical (Shorts, Reels, or user-tagged) */
+  function isVerticalVideo(v) {
+    if (!v) return false;
+    if (v.aspectRatio === 'vertical' || v.orientation === 'vertical' || v.isVertical) return true;
+    var url = String(v.url || '');
+    if (url.includes('/shorts/') || url.includes('/reel/') || url.includes('tiktok.com')) return true;
+    var type = String(v.type || '').toLowerCase();
+    if (type === 'short' || type === 'shorts' || type === 'reel' || type === 'reels' || type === 'vertical') return true;
+    return false;
+  }
+
   /* ── THREE.JS HERO BACKGROUND ─────────────────────── */
   async function initThree() {
     if (typeof THREE === 'undefined') return;
@@ -106,46 +117,90 @@
     })();
     // ────────────────────────────────────────────────────────────────────────
 
+    // ====== PUN-INTENDED LOADER CONTROLLER ======
+    var PUN_LINES = [
+      "Hold your seats, compiling gravity...",
+      "Don't scroll away, warping into the nebula...",
+      "Calibrating robotics sensors & quantum nodes...",
+      "Hold on for a second, downloading the cosmos...",
+      "Brewing caffeine and assembling 3D vertices...",
+      "Aligning waypoints & SLAM trajectories..."
+    ];
+    var punIdx = 0;
+    var punEl = $id('loader-pun');
+    var barFill = $id('loader-bar-fill');
+    var pctEl = $id('loader-pct');
+    var statusEl = $id('loader-status');
+
+    var punInterval = setInterval(function() {
+      if (document.body.classList.contains('loaded')) {
+        clearInterval(punInterval);
+        return;
+      }
+      punIdx = (punIdx + 1) % PUN_LINES.length;
+      if (punEl) {
+        punEl.style.opacity = '0';
+        setTimeout(function() {
+          punEl.textContent = PUN_LINES[punIdx];
+          punEl.style.opacity = '1';
+        }, 200);
+      }
+    }, 2200);
+
+    function updateLoaderProgress(pct, statusText) {
+      pct = Math.min(100, Math.max(0, Math.round(pct)));
+      if (barFill) barFill.style.width = Math.max(5, pct) + '%';
+      if (pctEl) pctEl.textContent = pct + '%';
+      if (statusEl && statusText) statusEl.textContent = statusText;
+    }
+
+    function dismissLoader() {
+      clearInterval(punInterval);
+      updateLoaderProgress(100, 'Cosmos locked ✓');
+      setTimeout(function() {
+        document.body.classList.add('loaded');
+      }, 350);
+    }
+
     try {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       const loader = new GLTFLoader();
 
       loader.load(
-        'assets/models/Nebula_HDRi_2.glb?v=3',
+        'assets/models/Nebula_HDRi_2.glb?v=4',
         function(gltf) {
           // Success
           nebula = gltf.scene;
           nebula.scale.set(100, 100, 100);
           scene.add(nebula);
-          // Wait briefly for Three.js to compile shaders/textures to GPU
-          setTimeout(function() {
-            document.body.classList.add('loaded');
-          }, 800);
+          updateLoaderProgress(100, 'Rendering 3D cosmos...');
+          setTimeout(dismissLoader, 300);
         },
         function(xhr) {
-          // Progress - wait up to 5s after last progress event before forcing show
-          if (!document.body.classList.contains('loaded')) {
-            clearTimeout(fallbackTimer);
-            fallbackTimer = setTimeout(function() {
-              document.body.classList.add('loaded');
-            }, 5000);
+          if (xhr.lengthComputable && xhr.total > 0) {
+            var pct = (xhr.loaded / xhr.total) * 100;
+            updateLoaderProgress(pct, 'Loading nebula (' + Math.round(xhr.loaded / 1024) + ' KB)');
+          } else if (xhr.loaded) {
+            var est = Math.min(90, Math.round((xhr.loaded / 470000) * 100));
+            updateLoaderProgress(est, 'Streaming assets...');
           }
         },
         function(err) {
-          // Error fallback
-          console.warn('Background load failed, showing site anyway', err);
-          document.body.classList.add('loaded');
+          console.warn('Background load fallback', err);
+          dismissLoader();
         }
       );
     } catch(err) {
       console.error('Three.js init error', err);
-      document.body.classList.add('loaded');
+      dismissLoader();
     }
 
-    // Safety fallback — wait up to 8s for 3D model before forcing text to show
+    // Safety fallback — ensure site displays within 4.5s even on slow network
     var fallbackTimer = setTimeout(function() {
-      document.body.classList.add('loaded');
-    }, 8000);
+      if (!document.body.classList.contains('loaded')) {
+        dismissLoader();
+      }
+    }, 4500);
 
     var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var targetX = 0, targetY = 0, camX = 0, camY = 0;
@@ -541,9 +596,10 @@
     }
 
     track.innerHTML = carouselVideos.map(function (v, i) {
-      var ytId  = parseYT(v.url);
-      var igId  = parseIG(v.url);
-      var thumb = v.thumbnail || (ytId ? ytThumb(ytId) : '');
+      var ytId   = parseYT(v.url);
+      var igId   = parseIG(v.url);
+      var thumb  = v.thumbnail || (ytId ? ytThumb(ytId) : '');
+      var isVert = isVerticalVideo(v);
       var mediaHtml = '';
 
       if (thumb) {
@@ -554,17 +610,20 @@
         mediaHtml = '<div class="slide-placeholder"><span class="slide-placeholder-icon">&#127909;</span><p>No preview</p></div>';
       }
 
+      var vertBadge = isVert ? '<span class="slide-vertical-badge">📱 9:16</span>' : '';
+
       return [
-        '<div class="carousel-slide" data-idx="' + i + '">',
+        '<div class="carousel-slide' + (isVert ? ' is-vertical' : '') + '" data-idx="' + i + '">',
         '<div class="carousel-slide-inner">',
         '<div class="slide-media">',
+        vertBadge,
         mediaHtml,
         '<div class="slide-play-overlay">',
         '<div class="play-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>',
         '</div>',
         '</div>',
         '<div class="slide-info">',
-        '<span class="slide-badge">' + esc(v.type || 'Video') + '</span>',
+        '<span class="slide-badge">' + esc(v.type || (isVert ? 'Vertical / Reel' : 'Video')) + '</span>',
         '<h3>' + esc(v.title) + '</h3>',
         v.description ? '<p>' + esc(v.description) + '</p>' : '',
         '</div>',
@@ -715,8 +774,16 @@
     var igId   = parseIG(video.url);
     var fileUrl = video.fileUrl || '';
 
-    // Reset player layout for dynamic aspect ratios
-    player.style.aspectRatio = '16/9';
+    var isVert = isVerticalVideo(video);
+
+    // Dynamic aspect ratios: 9/16 for vertical YouTube Shorts/Reels, 16/9 for standard
+    if (isVert) {
+      modal.classList.add('is-vertical');
+      player.style.aspectRatio = '9/16';
+    } else {
+      modal.classList.remove('is-vertical');
+      player.style.aspectRatio = '16/9';
+    }
     player.style.width = '100%';
 
     if (ytId) {
@@ -778,7 +845,10 @@
   function closeVideoModal() {
     var modal  = $id('video-modal');
     var player = $id('vm-player');
-    if (modal)  modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      modal.classList.remove('is-vertical');
+    }
     if (player) player.innerHTML = '';
     vmIframe  = null;
     vmVideoEl = null;

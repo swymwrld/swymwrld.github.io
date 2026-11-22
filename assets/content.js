@@ -32,6 +32,23 @@ window.PORTFOLIO_DEFAULT_CONTENT = {
     about:      "About",
     contactBtn: "Contact"
   },
+  sectionVisibility: {
+    work: true,
+    lab: true,
+    studio: true,
+    music: true,
+    lyrics: true,
+    about: true
+  },
+  navVisibility: {
+    work: true,
+    lab: true,
+    studio: true,
+    music: true,
+    about: true,
+    contact: true,
+    brand: true
+  },
   sections: {
     work: {
       eyebrow: "Selected Work",
@@ -187,6 +204,7 @@ window.PORTFOLIO_DEFAULT_CONTENT = {
       title: "Client Edit Reel",
       type: "YouTube",
       url: "",
+      aspectRatio: "auto",
       fileUrl: "",
       thumbnail: "",
       description: "Add a YouTube URL or upload a video file from the admin panel."

@@ -4,5 +4,6 @@ node_modules/
 *.glb
 *.hdr
 upload_bg.js
+serve.js
+kage-portfolio/
 
-.vercel
