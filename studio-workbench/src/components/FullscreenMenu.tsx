@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { X, ArrowUpRight } from 'lucide-react';
+import { sanitizeUrl } from '../lib/security';
 import type { ProfileData, SiteCopy } from '../types/portfolio';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 
@@ -111,13 +112,13 @@ export function FullscreenMenu({
               {profile.email}
             </button>
           )}
-          {profile.github && (
-            <a href={profile.github} target="_blank" rel="noreferrer" className="hover:underline">
+          {sanitizeUrl(profile.github) && (
+            <a href={sanitizeUrl(profile.github)} target="_blank" rel="noopener noreferrer" className="hover:underline">
               GITHUB ↗
             </a>
           )}
-          {profile.linkedin && (
-            <a href={profile.linkedin} target="_blank" rel="noreferrer" className="hover:underline">
+          {sanitizeUrl(profile.linkedin) && (
+            <a href={sanitizeUrl(profile.linkedin)} target="_blank" rel="noopener noreferrer" className="hover:underline">
               LINKEDIN ↗
             </a>
           )}

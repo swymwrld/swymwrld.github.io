@@ -1,13 +1,25 @@
 import { createClient } from '@supabase/supabase-js';
 import type { PortfolioContent } from '../types/portfolio';
 import { LIVE_PORTFOLIO_SNAPSHOT } from '../data/snapshot';
+import { clearLegacyLocalAuthTokens, randomSafeId } from './security';
 
 export const SUPABASE_URL = 'https://zctfnbiexqzbnjrhgkjq.supabase.co';
 export const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpjdGZuYmlleHF6Ym5qcmhna2pxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1NDA0MTUsImV4cCI6MjA5NzExNjQxNX0.N0CLFdvGQ7n0_rqavqZDEmxdC2n7OfJ2EfxQRGhWbMY';
 export const PORTFOLIO_BUCKET = 'portfolio-media';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Ensure stale admin tokens are never persisted long-term in localStorage
+clearLegacyLocalAuthTokens();
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: {
+    // Session lives only for the active browser tab so closing/new visits always require re-authentication
+    storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+  },
+});
 
 export function getDefaultContent(): PortfolioContent {
   return JSON.parse(JSON.stringify(LIVE_PORTFOLIO_SNAPSHOT)) as PortfolioContent;
@@ -33,16 +45,36 @@ export async function fetchLivePortfolio(): Promise<PortfolioContent> {
 }
 
 export async function saveLivePortfolio(content: PortfolioContent) {
+  const { data: sessionRes } = await supabase.auth.getSession();
+  if (!sessionRes.session) {
+    throw new Error('Authentication required. Please sign in again.');
+  }
   const { error } = await supabase
     .from('portfolio_data')
     .upsert({ id: 1, content });
   if (error) throw error;
 }
 
+const ALLOWED_FOLDERS = new Set(['models', 'images', 'thumbnails']);
+const ALLOWED_EXTS = new Set(['glb', 'gltf', 'obj', 'png', 'jpg', 'jpeg', 'webp']);
+
 export async function uploadPortfolioMedia(file: File, folder: string): Promise<string> {
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'bin';
-  const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const path = `${folder}/${uid}.${ext}`;
+  if (!ALLOWED_FOLDERS.has(folder)) {
+    throw new Error('Invalid target folder.');
+  }
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  if (!ALLOWED_EXTS.has(ext)) {
+    throw new Error(`Unsupported file type ".${ext}". Allowed: GLB, GLTF, OBJ, PNG, JPG, WEBP.`);
+  }
+
+  const isModel = ext === 'glb' || ext === 'gltf' || ext === 'obj';
+  const maxBytes = isModel ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error(`File too large (max ${isModel ? '50MB' : '10MB'}).`);
+  }
+
+  const path = `${folder}/${Date.now()}-${randomSafeId(6)}.${ext}`;
 
   const { error } = await supabase.storage
     .from(PORTFOLIO_BUCKET)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Play, Scissors, Smartphone, Monitor, X } from 'lucide-react';
 import type { SiteCopy, VideoItem } from '../types/portfolio';
+import { sanitizeUrl } from '../lib/security';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { DecryptedText } from './reactbits/DecryptedText';
 import { SplitText } from './reactbits/SplitText';
@@ -229,7 +230,7 @@ export function VideoStudioSection({
             const vert = isVerticalVideo(video);
             const role = roleMap.get(video.id) || (vert ? 'tall' : 'wide');
             const thumb =
-              video.thumbnail ||
+              sanitizeUrl(video.thumbnail) ||
               (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
             const cutCode = `CUT-${String(idx + 1).padStart(2, '0')}`;
 
@@ -491,15 +492,16 @@ export function VideoStudioSection({
                   >
                     {ytId ? (
                       <iframe
-                        src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`}
+                        src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`}
                         title={activeVideo.title}
                         allow="autoplay; encrypted-media; fullscreen"
+                        referrerPolicy="strict-origin-when-cross-origin"
                         allowFullScreen
                         className="h-full w-full border-0"
                       />
-                    ) : activeVideo.fileUrl || activeVideo.url ? (
+                    ) : sanitizeUrl(activeVideo.fileUrl || activeVideo.url) ? (
                       <video
-                        src={activeVideo.fileUrl || activeVideo.url}
+                        src={sanitizeUrl(activeVideo.fileUrl || activeVideo.url)}
                         controls
                         autoPlay
                         className="h-full w-full"

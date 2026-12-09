@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, X } from 'lucide-react';
+import { sanitizeUrl } from '../lib/security';
 import type { ProjectItem, SiteCopy } from '../types/portfolio';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { SpotlightCard } from './reactbits/SpotlightCard';
@@ -113,10 +114,10 @@ export function ProjectsSection({
               </span>
             </div>
 
-            {project.thumbnail && (
+            {sanitizeUrl(project.thumbnail) && (
               <div className="mt-5 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--border)' }}>
                 <img
-                  src={project.thumbnail}
+                  src={sanitizeUrl(project.thumbnail)}
                   alt={project.title}
                   className="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
@@ -204,12 +205,12 @@ export function ProjectsSection({
                 ))}
               </div>
 
-              {selected.url && selected.url.startsWith('http') && (
+              {sanitizeUrl(selected.url) && (
                 <div className="mt-8">
                   <a
-                    href={selected.url}
+                    href={sanitizeUrl(selected.url)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-full px-6 py-3 font-mono text-xs font-semibold uppercase tracking-wider"
                     style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
                   >

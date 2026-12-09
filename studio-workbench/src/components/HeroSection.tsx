@@ -1,4 +1,5 @@
 import { ArrowDownRight, Mail, Play, Star } from 'lucide-react';
+import { sanitizeUrl } from '../lib/security';
 import type { ProfileData, SiteCopy, VideoItem } from '../types/portfolio';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { SplitText } from './reactbits/SplitText';
@@ -30,7 +31,7 @@ export function HeroSection({
     videos[0];
   const ytId = featuredCut ? parseYTId(featuredCut.url) : '';
   const thumb =
-    featuredCut?.thumbnail ||
+    sanitizeUrl(featuredCut?.thumbnail) ||
     (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
 
   return (

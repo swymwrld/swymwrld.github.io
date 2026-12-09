@@ -1,4 +1,5 @@
 import { ArrowUpRight, Mail } from 'lucide-react';
+import { sanitizeUrl } from '../lib/security';
 import type { ProfileData, SiteCopy } from '../types/portfolio';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { ScrollVelocity } from './reactbits/ScrollVelocity';
@@ -100,11 +101,11 @@ export function ContactFooter({
           className="grid grid-cols-2 md:grid-cols-4 gap-3 border-t pt-6 font-mono text-xs sm:text-[13px]"
           style={{ borderColor: 'var(--border)' }}
         >
-          {profile.github && (
+          {sanitizeUrl(profile.github) && (
             <a
-              href={profile.github}
+              href={sanitizeUrl(profile.github)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center justify-between whitespace-nowrap rounded-full border px-5 py-3 font-medium transition-all hover:-translate-y-0.5"
               style={{
                 borderColor: 'var(--border)',
@@ -116,11 +117,11 @@ export function ContactFooter({
               <ArrowUpRight className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             </a>
           )}
-          {profile.linkedin && (
+          {sanitizeUrl(profile.linkedin) && (
             <a
-              href={profile.linkedin}
+              href={sanitizeUrl(profile.linkedin)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center justify-between whitespace-nowrap rounded-full border px-5 py-3 font-medium transition-all hover:-translate-y-0.5"
               style={{
                 borderColor: 'var(--border)',
@@ -132,11 +133,11 @@ export function ContactFooter({
               <ArrowUpRight className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             </a>
           )}
-          {profile.resumeUrl && (
+          {sanitizeUrl(profile.resumeUrl) && (
             <a
-              href={profile.resumeUrl}
+              href={sanitizeUrl(profile.resumeUrl)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center justify-between whitespace-nowrap rounded-full border px-5 py-3 font-semibold transition-all hover:-translate-y-0.5"
               style={{
                 borderColor: 'var(--accent)',

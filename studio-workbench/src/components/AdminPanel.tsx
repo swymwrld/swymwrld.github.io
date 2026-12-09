@@ -6,6 +6,7 @@ import {
   Lock,
   LogOut,
   Plus,
+  ShieldCheck,
   Star,
   Trash2,
 } from 'lucide-react';
@@ -14,6 +15,13 @@ import {
   saveLivePortfolio,
   uploadPortfolioMedia,
 } from '../lib/supabase';
+import {
+  clearAuthGuard,
+  clearLegacyLocalAuthTokens,
+  readAuthGuard,
+  recordAuthFailure,
+  validateStrongPassword,
+} from '../lib/security';
 import {
   HEADING_FONTS,
   THEMES,
@@ -47,6 +55,7 @@ type AdminTab =
   | 'skills'
   | 'timeline'
   | 'visitors'
+  | 'security'
   | 'visibility';
 
 const lineInputClass =
@@ -91,13 +100,60 @@ export function AdminPanel({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [lockSeconds, setLockSeconds] = useState(() => {
+    const { lockedUntil } = readAuthGuard();
+    return lockedUntil > Date.now() ? Math.ceil((lockedUntil - Date.now()) / 1000) : 0;
+  });
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwStatus, setPwStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [updatingPw, setUpdatingPw] = useState(false);
 
   useEffect(() => {
+    clearLegacyLocalAuthTokens();
     supabase.auth.getSession().then(({ data }) => {
       setUserEmail(data.session?.user?.email || null);
       setAuthChecking(false);
     });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email || null);
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
+
+  // Live countdown ticker during brute-force cooldown
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const t = window.setInterval(() => {
+      const { lockedUntil } = readAuthGuard();
+      const left = lockedUntil > Date.now() ? Math.ceil((lockedUntil - Date.now()) / 1000) : 0;
+      setLockSeconds(left);
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [lockSeconds]);
+
+  // Auto-lock Admin session after 20 minutes of inactivity
+  useEffect(() => {
+    if (!userEmail) return;
+    let idleTimer = 0;
+    const resetIdle = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        supabase.auth.signOut().catch(() => {});
+        setUserEmail(null);
+      }, 20 * 60 * 1000);
+    };
+    resetIdle();
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetIdle, { passive: true }));
+    return () => {
+      window.clearTimeout(idleTimer);
+      events.forEach((ev) => window.removeEventListener(ev, resetIdle));
+    };
+  }, [userEmail]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -107,14 +163,70 @@ export function AdminPanel({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setAuthError(error.message);
-    else setUserEmail(data.user?.email || 'Admin');
+    const guard = readAuthGuard();
+    if (guard.lockedUntil > Date.now()) {
+      const secs = Math.ceil((guard.lockedUntil - Date.now()) / 1000);
+      setLockSeconds(secs);
+      setAuthError(`Too many failed attempts. Try again in ${secs}s.`);
+      return;
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) {
+      const nextGuard = recordAuthFailure();
+      const secs =
+        nextGuard.lockedUntil > Date.now()
+          ? Math.ceil((nextGuard.lockedUntil - Date.now()) / 1000)
+          : 0;
+      setLockSeconds(secs);
+      setPassword('');
+      setAuthError(
+        secs > 0
+          ? `Invalid credentials. Login temporarily locked for ${secs}s.`
+          : 'Invalid email or password.'
+      );
+    } else {
+      clearAuthGuard();
+      setLockSeconds(0);
+      setPassword('');
+      setUserEmail(data.user?.email || 'Admin');
+    }
   };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setUserEmail(null);
+  };
+
+  const handleGlobalLogout = async () => {
+    await supabase.auth.signOut({ scope: 'global' });
+    setUserEmail(null);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwStatus(null);
+    const errMsg = validateStrongPassword(newPassword);
+    if (errMsg) {
+      setPwStatus({ type: 'err', msg: errMsg });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwStatus({ type: 'err', msg: 'Passwords do not match.' });
+      return;
+    }
+    setUpdatingPw(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwStatus({ type: 'ok', msg: 'Admin password updated securely ✓' });
+    } catch (err: any) {
+      setPwStatus({ type: 'err', msg: err?.message || 'Unable to update password.' });
+    } finally {
+      setUpdatingPw(false);
+    }
   };
 
   const handleSaveLive = async () => {
@@ -210,10 +322,11 @@ export function AdminPanel({
 
             <button
               type="submit"
-              className="w-full rounded-full py-3 font-mono text-xs font-bold uppercase tracking-wider"
+              disabled={lockSeconds > 0}
+              className="w-full rounded-full py-3 font-mono text-xs font-bold uppercase tracking-wider disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
             >
-              Sign In →
+              {lockSeconds > 0 ? `Locked (${lockSeconds}s)` : 'Sign In →'}
             </button>
           </form>
         </div>
@@ -304,6 +417,7 @@ export function AdminPanel({
                 group: 'System',
                 items: [
                   ['visitors', 'Live Visitors & Devices'],
+                  ['security', 'Security & Password'],
                   ['visibility', 'Visibility'],
                 ],
               },
@@ -1256,6 +1370,95 @@ export function AdminPanel({
 
           {/* LIVE VISITORS & DEVICES */}
           {tab === 'visitors' && <AdminVisitorsTab />}
+
+          {/* SECURITY & PASSWORD */}
+          {tab === 'security' && (
+            <div className="space-y-10">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-widest opacity-55">
+                  Access Control
+                </span>
+                <h3 className="mt-1 font-display text-3xl font-bold">Security &amp; Password</h3>
+                <p className="mt-1 text-xs opacity-65">
+                  Authentication is enforced by Supabase Auth &amp; Row-Level Security (RLS). Tokens stay strictly in tab session storage and expire automatically when the tab closes or after 20 minutes of inactivity.
+                </p>
+              </div>
+
+              <form onSubmit={handleChangePassword} className="space-y-5 max-w-md">
+                <h4 className="font-mono text-xs uppercase tracking-widest" style={{ color: 'var(--accent)' }}>
+                  Rotate Admin Password
+                </h4>
+                <div>
+                  <label className="block font-mono text-[10px] uppercase tracking-widest opacity-55 mb-1">
+                    New Password (min 12 chars, A-Z, a-z, 0-9, symbol)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className={lineInputClass}
+                    style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono text-[10px] uppercase tracking-widest opacity-55 mb-1">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className={lineInputClass}
+                    style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                  />
+                </div>
+                {pwStatus && (
+                  <div
+                    className="font-mono text-xs"
+                    style={{ color: pwStatus.type === 'ok' ? '#22c55e' : '#f87171' }}
+                  >
+                    {pwStatus.msg}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={updatingPw}
+                  className="inline-flex items-center gap-2 rounded-full px-6 py-2.5 font-mono text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>{updatingPw ? 'Updating...' : 'Update Password'}</span>
+                </button>
+              </form>
+
+              <div className="border-t pt-8 space-y-4" style={{ borderColor: 'var(--border)' }}>
+                <h4 className="font-mono text-xs uppercase tracking-widest opacity-70">
+                  Active Protections
+                </h4>
+                <ul className="space-y-2 text-xs font-mono opacity-75">
+                  <li>✓ Zero hardcoded credentials in source code</li>
+                  <li>✓ Tab-scoped sessionStorage auth (requires password on every new browser tab)</li>
+                  <li>✓ 20-minute idle auto-lock + progressive brute-force cooldown (8s / 30s / 120s)</li>
+                  <li>✓ Content-Security-Policy (CSP), strict referrer policy, and URL protocol sanitization</li>
+                  <li>✓ Strict extension allowlist &amp; size caps on file uploads (GLB/GLTF/OBJ/WebP/PNG/JPG)</li>
+                </ul>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={handleGlobalLogout}
+                    className="font-mono text-xs text-red-400 underline underline-offset-4 hover:opacity-80"
+                  >
+                    Revoke all sessions &amp; sign out everywhere →
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* VISIBILITY (Clean horizontal toggle switch rows) */}
           {tab === 'visibility' && (

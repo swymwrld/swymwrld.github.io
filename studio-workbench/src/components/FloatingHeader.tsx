@@ -9,6 +9,7 @@ import {
 import { Magnet } from './reactbits/Magnet';
 import type { MatMode } from './CuttingMatBackground';
 import type { SiteCopy } from '../types/portfolio';
+import { sanitizeUrl } from '../lib/security';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 
 interface FloatingHeaderProps {
@@ -129,9 +130,9 @@ export function FloatingHeader({
               className="flex items-center gap-2.5 rounded-full px-1.5 py-1 text-left"
               data-cursor="TOP"
             >
-              {brandLogoUrl ? (
+              {sanitizeUrl(brandLogoUrl) ? (
                 <img
-                  src={brandLogoUrl}
+                  src={sanitizeUrl(brandLogoUrl)}
                   alt="Logo"
                   className="h-8 w-8 rounded-full border object-contain p-0.5"
                   style={{ borderColor: 'var(--border)' }}

@@ -5,6 +5,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Box, ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import type { ModelItem, SiteCopy } from '../types/portfolio';
+import { sanitizeUrl } from '../lib/security';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { DecryptedText } from './reactbits/DecryptedText';
 import { SplitText } from './reactbits/SplitText';
@@ -27,7 +28,7 @@ function ObjThreeViewer({ url }: { url: string }) {
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
-    container.innerHTML = '';
+    container.replaceChildren();
     container.appendChild(renderer.domElement);
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.9);
@@ -143,7 +144,7 @@ export function CadLabSection({ models, copy = DEFAULT_SITE_COPY.lab }: CadLabSe
 
   if (!models || !models.length) return null;
   const active = models[activeIdx] || models[0];
-  const srcUrl = active.fileUrl || active.url || '';
+  const srcUrl = sanitizeUrl(active.fileUrl || active.url || '');
   const lowerUrl = srcUrl.toLowerCase();
   const isGlbOrGltf = lowerUrl.includes('.glb') || lowerUrl.includes('.gltf');
   const isObj =
