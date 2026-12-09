@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0c231c;
+  --surface: #112e25;
+  --surface-alt: #16392f;
+  --ink: #f0efe9;
+  --ink-muted: #a7c2b7;
+  --accent: #e2ff54;
+  --accent-text: #0c231c;
+  --border: rgba(240, 239, 233, 0.14);
+  --mat-major: rgba(240, 239, 233, 0.16);
+  --mat-minor: rgba(240, 239, 233, 0.055);
+  --mat-ruler: rgba(226, 255, 84, 0.55);
+  --font-display: 'Syne', sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.4s cubic-bezier(0.22, 1, 0.36, 1), color 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body {
+    margin: 0;
+    overflow-x: hidden;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Lenis Recommended Base CSS */
+html.lenis, html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Subtle PVC Cutting Mat Surface Grain */
+.mat-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Equalizer Animation */
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+.eq-playing .eq-bar-1 { animation: eq-bar 0.7s ease-in-out infinite 0s; }
+.eq-playing .eq-bar-2 { animation: eq-bar 0.55s ease-in-out infinite 0.15s; }
+.eq-playing .eq-bar-3 { animation: eq-bar 0.85s ease-in-out infinite 0.3s; }
+.eq-playing .eq-bar-4 { animation: eq-bar 0.65s ease-in-out infinite 0.1s; }
+.eq-playing .eq-bar-5 { animation: eq-bar 0.75s ease-in-out infinite 0.25s; }
+
+/* Responsive Ratio & Orientation Adaptations (Mobile, Tablet, Laptop, TV) */
+.adaptive-section {
+  padding-left: clamp(2rem, 4.5vw, 6rem);
+  padding-right: clamp(2rem, 4.5vw, 6rem);
+  padding-top: clamp(3.5rem, 6.5vh, 6rem);
+  padding-bottom: clamp(3.5rem, 6.5vh, 6rem);
+  max-width: min(1440px, 94vw);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+[data-device='tv'] .adaptive-section {
+  max-width: min(1680px, 88vw);
+}
+
+.hero-adaptive {
+  padding-top: 5.75rem !important;
+  padding-bottom: 2.5rem !important;
+}
+
+@media (min-width: 640px) {
+  .hero-adaptive {
+    padding-top: 7.5rem !important;
+    padding-bottom: 3.5rem !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-adaptive {
+    padding-top: 8.5rem !important;
+  }
+}
+
+[data-compact-height='1'] .hero-adaptive {
+  padding-top: 5.25rem !important;
+  padding-bottom: 1.75rem !important;
+}
+
+[data-compact-height='1'] .floating-header-bar {
+  top: 0.65rem !important;
+}
+
+/* Hide OS pointer on fine-pointer desktops so only the custom cursor is visible */
+@media (hover: hover) and (pointer: fine) {
+  html,
+  body,
+  *,
+  *::before,
+  *::after {
+    cursor: none !important;
+  }
+}
+
+/* Hide custom crosshair on coarse touch screens */
+@media (pointer: coarse), (hover: none) {
+  .custom-cursor-layer, .mat-laser-guides {
+    display: none !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
