@@ -28,7 +28,7 @@ function urlLower(v: VideoItem): string {
   return v.url || '';
 }
 
-type BentoRole = 'hero' | 'compact' | 'wide' | 'tall';
+type CutBlockRole = 'hero' | 'compact' | 'wide' | 'tall';
 
 interface VideoStudioSectionProps {
   videos: VideoItem[];
@@ -83,7 +83,7 @@ export function VideoStudioSection({
   // Row 3-4+: Remaining Tall V[1..] (3x2 each)
   // Bottom row: Remaining Wide H[3..] (6x1 each) paired with Booking Tile (6x1)
   const orderedFiltered: VideoItem[] = [];
-  const roleMap = new Map<string, BentoRole>();
+  const roleMap = new Map<string, CutBlockRole>();
 
   if (rawHoriz.length > 0) {
     orderedFiltered.push(rawHoriz[0]);

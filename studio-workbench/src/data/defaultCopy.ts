@@ -29,7 +29,7 @@ export const DEFAULT_SITE_COPY: SiteCopy = {
     heading: 'Work straight off the timeline.',
     subtitle:
       'Client reels, beat-synced car edits, property tours, and stylized AMVs pinned onto the cutting mat. Click any block to play in 9:16 or 16:9.',
-    boardLabel: 'MAT BENTO BOARD // 12-COL CUTTING GRID',
+    boardLabel: 'CUTTING MAT // TIMELINE REELS',
     bookingTileEyebrow: 'NEXT SLOT OPEN ON THE MAT',
     bookingTileHeading: 'Need a bespoke reel or motion edit?',
     bookingTileDesc:

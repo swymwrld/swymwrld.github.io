@@ -101,7 +101,7 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
     () => ({
       header: JSON.stringify(copy.header).toLowerCase() + ' header nav links brand menu',
       hero: JSON.stringify(copy.hero).toLowerCase() + ' hero headline top fold cta button',
-      studio: JSON.stringify(copy.studio).toLowerCase() + ' selected cuts bento video',
+      studio: JSON.stringify(copy.studio).toLowerCase() + ' selected cuts grid video timeline',
       services: JSON.stringify(copy.services).toLowerCase() + ' editing services cards',
       lab: JSON.stringify(copy.lab).toLowerCase() + ' 3d cad bench divider orbit',
       work: JSON.stringify(copy.work).toLowerCase() + ' engineering projects',
@@ -340,7 +340,7 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
         {showSection('studio') && (
           <section className="py-6 first:pt-0 space-y-5">
             <h4 className="font-mono text-xs uppercase tracking-widest" style={{ color: 'var(--accent)' }}>
-              01 · Selected Cuts (Video Bento)
+              01 · Selected Cuts (Showcase Grid)
             </h4>
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
               <EditorialField
@@ -349,7 +349,7 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
                 onChange={(v) => patchCopy('studio', { eyebrow: v })}
               />
               <EditorialField
-                label="Bento Board Header"
+                label="Showcase Header Label"
                 value={copy.studio.boardLabel}
                 onChange={(v) => patchCopy('studio', { boardLabel: v })}
               />
@@ -368,22 +368,22 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
             />
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 pt-3">
               <EditorialField
-                label="Bento Booking Tile Eyebrow"
+                label="Booking Tile Eyebrow"
                 value={copy.studio.bookingTileEyebrow}
                 onChange={(v) => patchCopy('studio', { bookingTileEyebrow: v })}
               />
               <EditorialField
-                label="Bento Booking Tile CTA"
+                label="Booking Tile CTA"
                 value={copy.studio.bookingTileCta}
                 onChange={(v) => patchCopy('studio', { bookingTileCta: v })}
               />
               <EditorialField
-                label="Bento Booking Tile Heading"
+                label="Booking Tile Heading"
                 value={copy.studio.bookingTileHeading}
                 onChange={(v) => patchCopy('studio', { bookingTileHeading: v })}
               />
               <EditorialField
-                label="Bento Booking Tile Copy"
+                label="Booking Tile Copy"
                 value={copy.studio.bookingTileDesc}
                 onChange={(v) => patchCopy('studio', { bookingTileDesc: v })}
               />
