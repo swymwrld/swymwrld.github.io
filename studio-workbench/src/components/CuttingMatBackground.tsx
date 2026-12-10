@@ -79,21 +79,19 @@ export function CuttingMatBackground({ mode }: CuttingMatBackgroundProps) {
     };
   }, []);
 
-  // Inner grid dimensions snapped inside outer mat frame (adapts seamlessly to mobile, tablet, laptop & TV)
-  const outerInset = matSize.width >= 640 ? 16 : 6;
-  const rulerPad = matSize.width >= 640 ? 28 : 20;
-  const boardW = Math.max(200, matSize.width - outerInset * 2);
-  const boardH = Math.max(400, matSize.height - outerInset * 2);
+  // Fit cutting-mat board flush to the full container width & height (no uneven outer desk gap)
+  const isCompact = matSize.width < 640;
+  const rulerPad = isCompact ? 30 : 36;
+  const borderWidth = 2;
+  const boardW = Math.max(240, matSize.width);
+  const boardH = Math.max(400, matSize.height);
 
-  // Snap inner ruled grid cleanly to exact multiples of SUB_PX (20px) so edges terminate flush!
-  const rawInnerW = Math.max(100, boardW - rulerPad * 2);
-  const rawInnerH = Math.max(200, boardH - rulerPad * 2);
+  // Snap inner ruled grid cleanly to exact multiples of SUB_PX (20px) inside the ruler gutter
+  const rawInnerW = Math.max(100, boardW - borderWidth * 2 - rulerPad * 2);
+  const rawInnerH = Math.max(200, boardH - borderWidth * 2 - rulerPad * 2);
   const gridW = Math.floor(rawInnerW / SUB_PX) * SUB_PX;
   const gridH = Math.floor(rawInnerH / SUB_PX) * SUB_PX;
-
-  // Offset to center the snapped grid inside the board symmetrically
-  const padX = Math.floor((boardW - gridW) / 2);
-  const padY = rulerPad;
+  const padY = Math.floor((boardH - borderWidth * 2 - gridH) / 2);
 
   const majorCols = Math.floor(gridW / STEP_PX);
   const majorRows = Math.floor(gridH / STEP_PX);
@@ -109,28 +107,19 @@ export function CuttingMatBackground({ mode }: CuttingMatBackgroundProps) {
       ref={hostRef}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
-      style={{
-        // Darker surrounding desk border outside the physical mat edge
-        backgroundColor: 'rgba(0, 0, 0, 0.28)',
-      }}
     >
-      {/* Physical Self-Healing Cutting Mat Board bounded cleanly on ALL 4 sides */}
+      {/* Full-Bleed Physical Self-Healing Cutting Mat Board (border sits flush on all 4 website edges) */}
       <div
-        className="relative mx-auto overflow-hidden rounded-xl border-2 shadow-2xl transition-colors duration-300"
+        className="relative h-full w-full overflow-hidden border-2 transition-colors duration-300"
         style={{
-          marginTop: outerInset,
-          marginBottom: outerInset,
-          width: boardW,
-          height: boardH,
           backgroundColor: 'var(--bg)',
           borderColor: 'var(--mat-ruler)',
         }}
       >
-        {/* Snapped Inner Printed Grid Box (starts & ends flush inside perimeter rulers) */}
+        {/* Snapped Inner Printed Grid Box centered symmetrically inside perimeter rulers */}
         <div
-          className="relative border"
+          className="relative mx-auto border"
           style={{
-            marginLeft: padX,
             marginTop: padY,
             width: gridW,
             height: gridH,
@@ -215,7 +204,7 @@ export function CuttingMatBackground({ mode }: CuttingMatBackgroundProps) {
           {horizontalMarks.map((i) => (
             <div
               key={`top-${i}`}
-              className="absolute top-0 flex flex-col items-center font-mono text-[9px]"
+              className="absolute top-0 flex flex-col items-center font-mono text-[8px] sm:text-[9px]"
               style={{
                 left: i * STEP_PX,
                 transform: 'translate(-50%, -100%)',
@@ -223,7 +212,7 @@ export function CuttingMatBackground({ mode }: CuttingMatBackgroundProps) {
               }}
             >
               <span className="pb-1 leading-none">{i * 5}</span>
-              <span className="h-2 w-px" style={{ backgroundColor: 'var(--mat-ruler)' }} />
+              <span className="h-1.5 sm:h-2 w-px" style={{ backgroundColor: 'var(--mat-ruler)' }} />
             </div>
           ))}
 
@@ -231,14 +220,14 @@ export function CuttingMatBackground({ mode }: CuttingMatBackgroundProps) {
           {horizontalMarks.map((i) => (
             <div
               key={`bot-${i}`}
-              className="absolute bottom-0 flex flex-col items-center font-mono text-[9px]"
+              className="absolute bottom-0 flex flex-col items-center font-mono text-[8px] sm:text-[9px]"
               style={{
                 left: i * STEP_PX,
                 transform: 'translate(-50%, 100%)',
                 color: 'var(--mat-ruler)',
               }}
             >
-              <span className="h-2 w-px" style={{ backgroundColor: 'var(--mat-ruler)' }} />
+              <span className="h-1.5 sm:h-2 w-px" style={{ backgroundColor: 'var(--mat-ruler)' }} />
               <span className="pt-1 leading-none">{i * 5}</span>
             </div>
           ))}
@@ -247,31 +236,31 @@ export function CuttingMatBackground({ mode }: CuttingMatBackgroundProps) {
           {verticalMarks.map((i) => (
             <div
               key={`left-${i}`}
-              className="absolute left-0 flex items-center font-mono text-[9px]"
+              className="absolute left-0 flex items-center font-mono text-[8px] sm:text-[9px]"
               style={{
                 top: i * STEP_PX,
                 transform: 'translate(-100%, -50%)',
                 color: 'var(--mat-ruler)',
               }}
             >
-              <span className="pr-1.5 leading-none tabular-nums">{i * 5}</span>
-              <span className="h-px w-2" style={{ backgroundColor: 'var(--mat-ruler)' }} />
+              <span className="pr-1 sm:pr-1.5 leading-none tabular-nums">{i * 5}</span>
+              <span className="h-px w-1.5 sm:w-2" style={{ backgroundColor: 'var(--mat-ruler)' }} />
             </div>
           ))}
 
-          {/* RIGHT Printed Ruler (mirrors left ticks & ends cleanly on right edge of website!) */}
+          {/* RIGHT Printed Ruler (mirrors left ticks & ends cleanly inside right border!) */}
           {verticalMarks.map((i) => (
             <div
               key={`right-${i}`}
-              className="absolute right-0 flex items-center font-mono text-[9px]"
+              className="absolute right-0 flex items-center font-mono text-[8px] sm:text-[9px]"
               style={{
                 top: i * STEP_PX,
                 transform: 'translate(100%, -50%)',
                 color: 'var(--mat-ruler)',
               }}
             >
-              <span className="h-px w-2" style={{ backgroundColor: 'var(--mat-ruler)' }} />
-              <span className="pl-1.5 leading-none tabular-nums opacity-70">{i * 5}</span>
+              <span className="h-px w-1.5 sm:w-2" style={{ backgroundColor: 'var(--mat-ruler)' }} />
+              <span className="pl-1 sm:pl-1.5 leading-none tabular-nums opacity-75">{i * 5}</span>
             </div>
           ))}
         </div>

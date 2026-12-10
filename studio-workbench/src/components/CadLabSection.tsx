@@ -12,7 +12,7 @@ import {
   Maximize2,
   X,
 } from 'lucide-react';
-import type { ModelItem, SiteCopy } from '../types/portfolio';
+import type { CadBlockSpan, ModelItem, SiteCopy } from '../types/portfolio';
 import { sanitizeUrl } from '../lib/security';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { DecryptedText } from './reactbits/DecryptedText';
@@ -134,7 +134,7 @@ function ObjThreeViewer({ url }: { url: string }) {
 
 type FormatFilter = 'all' | 'GLB' | 'GLTF' | 'OBJ';
 
-function normalizeFormat(m: ModelItem): 'GLB' | 'GLTF' | 'OBJ' {
+export function normalizeFormat(m: ModelItem): 'GLB' | 'GLTF' | 'OBJ' {
   const url = (m.fileUrl || m.url || '').toLowerCase();
   if (url.includes('.gltf')) return 'GLTF';
   if (url.includes('.glb')) return 'GLB';
@@ -145,15 +145,57 @@ function normalizeFormat(m: ModelItem): 'GLB' | 'GLTF' | 'OBJ' {
   return 'GLB';
 }
 
+export function computeCadBoardLayout(
+  filtered: ModelItem[],
+  layoutMode: 'auto' | 'manual' = 'auto',
+  manualSpans: Record<string, CadBlockSpan> = {}
+): { orderedModels: ModelItem[]; spanMap: Map<string, CadBlockSpan> } {
+  const spanMap = new Map<string, CadBlockSpan>();
+  const total = filtered.length;
+
+  filtered.forEach((m, idx) => {
+    if (layoutMode === 'manual') {
+      spanMap.set(m.id, manualSpans[m.id] || 'compact');
+      return;
+    }
+    let wide = false;
+    if (total <= 2) wide = true;
+    else if (total > 4 && (total - 4) % 4 === 2 && idx >= total - 2) wide = true;
+    else if (total > 4 && (total - 4) % 4 === 3 && idx === total - 1) wide = true;
+    spanMap.set(m.id, wide ? 'wide' : 'compact');
+  });
+
+  return { orderedModels: filtered, spanMap };
+}
+
 interface CadLabSectionProps {
   models: ModelItem[];
   copy?: SiteCopy['lab'];
+  layoutMode?: 'auto' | 'manual';
+  manualSpans?: Record<string, CadBlockSpan>;
 }
 
-export function CadLabSection({ models, copy = DEFAULT_SITE_COPY.lab }: CadLabSectionProps) {
+export function CadLabSection({
+  models,
+  copy = DEFAULT_SITE_COPY.lab,
+  layoutMode = 'auto',
+  manualSpans = {},
+}: CadLabSectionProps) {
   const [filter, setFilter] = useState<FormatFilter>('all');
   const [activeId, setActiveId] = useState<string>(() => models[0]?.id || '');
   const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (models[0]?.id) {
+      setActiveId((cur) => (models.some((m) => m.id === cur) ? cur : models[0].id));
+    }
+  }, [models]);
+
+  useEffect(() => {
+    if (layoutMode === 'manual' && models[0]?.id) {
+      setActiveId(models[0].id);
+    }
+  }, [layoutMode, models[0]?.id]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -187,14 +229,11 @@ export function CadLabSection({ models, copy = DEFAULT_SITE_COPY.lab }: CadLabSe
     setActiveId(filtered[nextIdx].id);
   };
 
-  // Determine per-tile spans so filtered counts pack cleanly inside the 12-col cutting mat grid
-  const isWideTile = (idx: number, total: number): boolean => {
-    if (total <= 2) return true;
-    // Trailing remainder after rows of 4 fills cleanly as 6-col wide blocks
-    if (total > 4 && (total - 4) % 4 === 2 && idx >= total - 2) return true;
-    if (total > 4 && (total - 4) % 4 === 3 && idx === total - 1) return true;
-    return false;
-  };
+  const { orderedModels, spanMap } = computeCadBoardLayout(
+    filtered,
+    layoutMode,
+    manualSpans
+  );
 
   return (
     <section
@@ -392,10 +431,10 @@ export function CadLabSection({ models, copy = DEFAULT_SITE_COPY.lab }: CadLabSe
           </SpotlightCard>
 
           {/* CAD Specimen Cards Grid */}
-          {filtered.map((m, idx) => {
+          {orderedModels.map((m, idx) => {
             const isSel = m.id === active.id;
             const fmt = normalizeFormat(m);
-            const wide = isWideTile(idx, filtered.length);
+            const wide = spanMap.get(m.id) === 'wide';
             const cadCode = `CAD-${String(idx + 1).padStart(2, '0')}`;
 
             const spanClass = wide

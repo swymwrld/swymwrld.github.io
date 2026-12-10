@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Play, Scissors, Smartphone, Monitor, X } from 'lucide-react';
-import type { SiteCopy, VideoItem } from '../types/portfolio';
+import type { SiteCopy, VideoBlockSpan, VideoItem } from '../types/portfolio';
 import { sanitizeUrl } from '../lib/security';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { DecryptedText } from './reactbits/DecryptedText';
@@ -29,46 +29,30 @@ function urlLower(v: VideoItem): string {
   return v.url || '';
 }
 
-type CutBlockRole = 'hero' | 'compact' | 'wide' | 'tall';
+export type CutBlockRole = VideoBlockSpan;
 
-interface VideoStudioSectionProps {
-  videos: VideoItem[];
-  activeVideo: VideoItem | null;
-  onSelectVideo: (video: VideoItem | null) => void;
-  onOpenBooking?: () => void;
-  copy?: SiteCopy['studio'];
-}
+export function computeVideoBoardLayout(
+  filtered: VideoItem[],
+  filter: string,
+  layoutMode: 'auto' | 'manual' = 'auto',
+  manualSpans: Record<string, VideoBlockSpan> = {}
+): { orderedFiltered: VideoItem[]; roleMap: Map<string, VideoBlockSpan> } {
+  const roleMap = new Map<string, VideoBlockSpan>();
 
-export function VideoStudioSection({
-  videos,
-  activeVideo,
-  onSelectVideo,
-  onOpenBooking,
-  copy = DEFAULT_SITE_COPY.studio,
-}: VideoStudioSectionProps) {
-  const [filter, setFilter] = useState<'all' | 'car' | 'commercial' | 'amv' | 'vertical'>('all');
+  if (layoutMode === 'manual') {
+    filtered.forEach((v, idx) => {
+      const custom = manualSpans[v.id];
+      if (custom) {
+        roleMap.set(v.id, custom);
+      } else {
+        const vert = isVerticalVideo(v);
+        roleMap.set(v.id, vert ? 'tall' : idx === 0 ? 'hero' : 'compact');
+      }
+    });
+    return { orderedFiltered: filtered, roleMap };
+  }
 
-  useEffect(() => {
-    if (!activeVideo) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onSelectVideo(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeVideo, onSelectVideo]);
-
-  if (!videos || !videos.length) return null;
-
-  const filtered = videos.filter((v) => {
-    const title = (v.title || '').toLowerCase();
-    if (filter === 'vertical') return isVerticalVideo(v);
-    if (filter === 'car') return title.includes('car') || title.includes('velocity');
-    if (filter === 'commercial') return title.includes('ugc') || title.includes('property');
-    if (filter === 'amv') return title.includes('amv') || title.includes('slayer') || title.includes('chainsaw');
-    return true;
-  });
-
-  // Separate horizontal (16:9) & vertical (9:16) cuts, prioritizing commercial Car Edit as lead hero when showing All
+  // Auto mode: pack horizontal (16:9) & vertical (9:16) cuts cleanly
   const rawHoriz = filtered.filter((v) => !isVerticalVideo(v));
   const rawVert = filtered.filter((v) => isVerticalVideo(v));
   if (filter === 'all' && rawHoriz.length > 1) {
@@ -79,13 +63,7 @@ export function VideoStudioSection({
     }
   }
 
-  // Interleave for tight 12-col packing:
-  // Row 1-2: Hero H[0] (6x2) + Tall V[0] (3x2) + Compact H[1], H[2] (3x1 each)
-  // Row 3-4+: Remaining Tall V[1..] (3x2 each)
-  // Bottom row: Remaining Wide H[3..] (6x1 each) paired with Booking Tile (6x1)
   const orderedFiltered: VideoItem[] = [];
-  const roleMap = new Map<string, CutBlockRole>();
-
   if (rawHoriz.length > 0) {
     orderedFiltered.push(rawHoriz[0]);
     roleMap.set(rawHoriz[0].id, 'hero');
@@ -112,6 +90,57 @@ export function VideoStudioSection({
     orderedFiltered.push(v);
     roleMap.set(v.id, 'wide');
   });
+
+  return { orderedFiltered, roleMap };
+}
+
+interface VideoStudioSectionProps {
+  videos: VideoItem[];
+  activeVideo: VideoItem | null;
+  onSelectVideo: (video: VideoItem | null) => void;
+  onOpenBooking?: () => void;
+  copy?: SiteCopy['studio'];
+  layoutMode?: 'auto' | 'manual';
+  manualSpans?: Record<string, VideoBlockSpan>;
+}
+
+export function VideoStudioSection({
+  videos,
+  activeVideo,
+  onSelectVideo,
+  onOpenBooking,
+  copy = DEFAULT_SITE_COPY.studio,
+  layoutMode = 'auto',
+  manualSpans = {},
+}: VideoStudioSectionProps) {
+  const [filter, setFilter] = useState<'all' | 'car' | 'commercial' | 'amv' | 'vertical'>('all');
+
+  useEffect(() => {
+    if (!activeVideo) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onSelectVideo(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeVideo, onSelectVideo]);
+
+  if (!videos || !videos.length) return null;
+
+  const filtered = videos.filter((v) => {
+    const title = (v.title || '').toLowerCase();
+    if (filter === 'vertical') return isVerticalVideo(v);
+    if (filter === 'car') return title.includes('car') || title.includes('velocity');
+    if (filter === 'commercial') return title.includes('ugc') || title.includes('property');
+    if (filter === 'amv') return title.includes('amv') || title.includes('slayer') || title.includes('chainsaw');
+    return true;
+  });
+
+  const { orderedFiltered, roleMap } = computeVideoBoardLayout(
+    filtered,
+    filter,
+    layoutMode,
+    manualSpans
+  );
 
   // Show the booking specimen tile on the mat when viewing All so trailing Bento rows stay balanced
   const showMatBookingTile = Boolean(onOpenBooking && filter === 'all');

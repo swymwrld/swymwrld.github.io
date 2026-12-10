@@ -167,11 +167,18 @@ export interface SiteCopy {
   };
 }
 
+export type VideoBlockSpan = 'hero' | 'tall' | 'compact' | 'wide';
+export type CadBlockSpan = 'compact' | 'wide';
+
 export interface PortfolioContent {
   profile: ProfileData;
   hero: HeroData;
   nav: Record<string, string>;
   siteCopy?: SiteCopy;
+  videoLayoutMode?: 'auto' | 'manual';
+  cadLayoutMode?: 'auto' | 'manual';
+  videoLayoutSpans?: Record<string, VideoBlockSpan>;
+  cadLayoutSpans?: Record<string, CadBlockSpan>;
   sectionVisibility?: Record<string, boolean>;
   navVisibility?: Record<string, boolean>;
   awwwardsTheme?: string;

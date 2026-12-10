@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ChevronRight,
   CloudUpload,
   Lock,
@@ -32,6 +34,7 @@ import type { PortfolioContent } from '../types/portfolio';
 import type { MatMode } from './CuttingMatBackground';
 import { AdminCopyTab } from './AdminCopyTab';
 import { AdminVisitorsTab } from './AdminVisitorsTab';
+import { AdminBoardPreview } from './AdminBoardPreview';
 
 interface AdminPanelProps {
   content: PortfolioContent;
@@ -248,6 +251,14 @@ export function AdminPanel({
   };
 
   const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const reorderArray = <T,>(arr: T[], from: number, to: number): T[] => {
+    if (from === to || from < 0 || to < 0 || to >= arr.length) return arr;
+    const copy = [...arr];
+    const [picked] = copy.splice(from, 1);
+    copy.splice(to, 0, picked);
+    return copy;
+  };
 
   if (authChecking) {
     return (
@@ -492,6 +503,12 @@ export function AdminPanel({
                 </button>
               </div>
 
+              <AdminBoardPreview
+                kind="videos"
+                content={content}
+                onUpdateContent={onUpdateContent}
+              />
+
               <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
                 {content.videos.map((v, i) => {
                   const isFeatured =
@@ -522,7 +539,63 @@ export function AdminPanel({
                           </span>
                         </button>
 
-                        <div className="flex items-center gap-4 shrink-0">
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex items-center gap-1 font-mono text-[11px]">
+                            <button
+                              type="button"
+                              disabled={i === 0}
+                              onClick={() =>
+                                onUpdateContent({
+                                  ...content,
+                                  videoLayoutMode: 'manual',
+                                  videos: reorderArray(content.videos, i, i - 1),
+                                })
+                              }
+                              title="Move up in ranking"
+                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={i === content.videos.length - 1}
+                              onClick={() =>
+                                onUpdateContent({
+                                  ...content,
+                                  videoLayoutMode: 'manual',
+                                  videos: reorderArray(content.videos, i, i + 1),
+                                })
+                              }
+                              title="Move down in ranking"
+                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <select
+                              aria-label={`Rank for ${v.title}`}
+                              value={i}
+                              onChange={(e) =>
+                                onUpdateContent({
+                                  ...content,
+                                  videoLayoutMode: 'manual',
+                                  videos: reorderArray(content.videos, i, Number(e.target.value)),
+                                })
+                              }
+                              className="bg-transparent border-b font-mono text-[11px] py-0.5 outline-none"
+                              style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                            >
+                              {content.videos.map((_, rIdx) => (
+                                <option
+                                  key={rIdx}
+                                  value={rIdx}
+                                  style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
+                                >
+                                  #{rIdx + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
                           <button
                             onClick={() =>
                               onUpdateContent({
@@ -861,6 +934,12 @@ export function AdminPanel({
                 </button>
               </div>
 
+              <AdminBoardPreview
+                kind="cad"
+                content={content}
+                onUpdateContent={onUpdateContent}
+              />
+
               <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
                 {content.models.map((m, i) => {
                   const isOpen = expandedRow === m.id;
@@ -886,17 +965,75 @@ export function AdminPanel({
                             {m.format}
                           </span>
                         </button>
-                        <button
-                          onClick={() =>
-                            onUpdateContent({
-                              ...content,
-                              models: content.models.filter((_, idx) => idx !== i),
-                            })
-                          }
-                          className="text-red-400 text-xs font-mono opacity-65 hover:opacity-100"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex items-center gap-1 font-mono text-[11px]">
+                            <button
+                              type="button"
+                              disabled={i === 0}
+                              onClick={() =>
+                                onUpdateContent({
+                                  ...content,
+                                  cadLayoutMode: 'manual',
+                                  models: reorderArray(content.models, i, i - 1),
+                                })
+                              }
+                              title="Move up in ranking"
+                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={i === content.models.length - 1}
+                              onClick={() =>
+                                onUpdateContent({
+                                  ...content,
+                                  cadLayoutMode: 'manual',
+                                  models: reorderArray(content.models, i, i + 1),
+                                })
+                              }
+                              title="Move down in ranking"
+                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <select
+                              aria-label={`Rank for ${m.title}`}
+                              value={i}
+                              onChange={(e) =>
+                                onUpdateContent({
+                                  ...content,
+                                  cadLayoutMode: 'manual',
+                                  models: reorderArray(content.models, i, Number(e.target.value)),
+                                })
+                              }
+                              className="bg-transparent border-b font-mono text-[11px] py-0.5 outline-none"
+                              style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                            >
+                              {content.models.map((_, rIdx) => (
+                                <option
+                                  key={rIdx}
+                                  value={rIdx}
+                                  style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
+                                >
+                                  #{rIdx + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <button
+                            onClick={() =>
+                              onUpdateContent({
+                                ...content,
+                                models: content.models.filter((_, idx) => idx !== i),
+                              })
+                            }
+                            className="text-red-400 text-xs font-mono opacity-65 hover:opacity-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       {isOpen && (

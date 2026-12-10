@@ -256,6 +256,8 @@ export function App() {
             onSelectVideo={setActiveVideo}
             onOpenBooking={() => setBookingOpen(true)}
             copy={siteCopy.studio}
+            layoutMode={content.videoLayoutMode || 'auto'}
+            manualSpans={content.videoLayoutSpans}
           />
         )}
 
@@ -264,7 +266,12 @@ export function App() {
         )}
 
         {vis.lab !== false && (
-          <CadLabSection models={content.models} copy={siteCopy.lab} />
+          <CadLabSection
+            models={content.models}
+            copy={siteCopy.lab}
+            layoutMode={content.cadLayoutMode || 'auto'}
+            manualSpans={content.cadLayoutSpans}
+          />
         )}
 
         {vis.work !== false && (
