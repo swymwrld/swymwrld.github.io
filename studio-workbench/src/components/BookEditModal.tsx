@@ -44,6 +44,10 @@ export function BookEditModal({ open, onClose, recipientEmail }: BookEditModalPr
   if (!open) return null;
 
   const targetMail = recipientEmail || 'swayamk2105@gmail.com';
+  const formSubmitKey =
+    targetMail.trim().toLowerCase() === 'swayamk2105@gmail.com'
+      ? 'c5abe8ea16929eb939e5eebeb7e3742b'
+      : encodeURIComponent(targetMail.trim());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,20 +57,22 @@ export function BookEditModal({ open, onClose, recipientEmail }: BookEditModalPr
     setErrorMsg('');
 
     try {
-      const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(targetMail)}`, {
+      const res = await fetch(`https://formsubmit.co/ajax/${formSubmitKey}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          name: name.trim(),
-          email: clientEmail.trim(),
-          editStyle,
-          duration,
-          message: message.trim(),
-          _subject: `Edit Booking: ${editStyle} (${duration}) — from ${name.trim()}`,
-          _template: 'table',
+          'Client Name': name.trim(),
+          'Client Email': clientEmail.trim(),
+          'Editing Style': editStyle,
+          'Video Duration': duration,
+          'Project Brief': message.trim(),
+          _replyto: clientEmail.trim(),
+          _subject: `New Edit Inquiry: ${editStyle} (${duration}) — from ${name.trim()}`,
+          _template: 'box',
+          _captcha: 'false',
         }),
       });
 
@@ -79,7 +85,9 @@ export function BookEditModal({ open, onClose, recipientEmail }: BookEditModalPr
     } catch (err: any) {
       setStatus('error');
       setErrorMsg(
-        err?.message || 'Direct send unavailable here — you can open it in your email app below.'
+        err?.message === 'Failed to fetch'
+          ? 'Could not reach FormSubmit from this browser/origin (ad-blocker or localhost restriction). Use Open in Email App below or test on swymwrld.github.io.'
+          : err?.message || 'Direct send unavailable here — you can open it in your email app below.'
       );
     }
   };

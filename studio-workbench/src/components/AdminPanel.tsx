@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   ChevronRight,
   CloudUpload,
+  GripVertical,
   Lock,
   LogOut,
   Plus,
@@ -35,6 +34,7 @@ import type { MatMode } from './CuttingMatBackground';
 import { AdminCopyTab } from './AdminCopyTab';
 import { AdminVisitorsTab } from './AdminVisitorsTab';
 import { AdminBoardPreview } from './AdminBoardPreview';
+import { useDragReorder } from '../lib/useDragReorder';
 
 interface AdminPanelProps {
   content: PortfolioContent;
@@ -259,6 +259,30 @@ export function AdminPanel({
     copy.splice(to, 0, picked);
     return copy;
   };
+
+  const videoRowDrag = useDragReorder('admin-video-rows', (fromId, toId) => {
+    const fromIdx = content.videos.findIndex((v) => v.id === fromId);
+    const toIdx = content.videos.findIndex((v) => v.id === toId);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      onUpdateContent({
+        ...content,
+        videoLayoutMode: 'manual',
+        videos: reorderArray(content.videos, fromIdx, toIdx),
+      });
+    }
+  });
+
+  const cadRowDrag = useDragReorder('admin-cad-rows', (fromId, toId) => {
+    const fromIdx = content.models.findIndex((m) => m.id === fromId);
+    const toIdx = content.models.findIndex((m) => m.id === toId);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      onUpdateContent({
+        ...content,
+        cadLayoutMode: 'manual',
+        models: reorderArray(content.models, fromIdx, toIdx),
+      });
+    }
+  });
 
   if (authChecking) {
     return (
@@ -509,20 +533,40 @@ export function AdminPanel({
                 onUpdateContent={onUpdateContent}
               />
 
-              <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <div className="divide-y select-none" style={{ borderColor: 'var(--border)' }}>
                 {content.videos.map((v, i) => {
                   const isFeatured =
                     content.featuredVideoId === v.id ||
                     (!content.featuredVideoId && v.title.toLowerCase().includes('car'));
                   const isOpen = expandedRow === v.id;
+                  const isDragging = videoRowDrag.draggingId === v.id;
+                  const isDropTarget =
+                    videoRowDrag.overId === v.id && videoRowDrag.draggingId !== v.id;
 
                   return (
-                    <div key={v.id} className="py-3.5">
-                      <div className="flex items-center justify-between gap-4">
+                    <div
+                      key={v.id}
+                      data-drag-scope="admin-video-rows"
+                      data-drag-id={v.id}
+                      className="py-3.5 transition-all"
+                      style={{
+                        opacity: isDragging ? 0.4 : 1,
+                        borderTop: isDropTarget ? '2px solid var(--accent)' : undefined,
+                      }}
+                    >
+                      <div
+                        onMouseDown={(e) => videoRowDrag.startDrag(e, v.id, v.title)}
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="flex items-center justify-between gap-4 cursor-grab active:cursor-grabbing"
+                      >
                         <button
-                          onClick={() => setExpandedRow(isOpen ? null : v.id)}
+                          onClick={() => {
+                            if (videoRowDrag.consumeDragClick()) return;
+                            setExpandedRow(isOpen ? null : v.id);
+                          }}
                           className="flex flex-1 min-w-0 items-center gap-3 text-left group"
                         >
+                          <GripVertical className="h-4 w-4 shrink-0 opacity-35 group-hover:opacity-80" />
                           <ChevronRight
                             className={`h-4 w-4 shrink-0 opacity-50 transition-transform ${
                               isOpen ? 'rotate-90 opacity-100' : ''
@@ -539,63 +583,10 @@ export function AdminPanel({
                           </span>
                         </button>
 
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="flex items-center gap-1 font-mono text-[11px]">
-                            <button
-                              type="button"
-                              disabled={i === 0}
-                              onClick={() =>
-                                onUpdateContent({
-                                  ...content,
-                                  videoLayoutMode: 'manual',
-                                  videos: reorderArray(content.videos, i, i - 1),
-                                })
-                              }
-                              title="Move up in ranking"
-                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={i === content.videos.length - 1}
-                              onClick={() =>
-                                onUpdateContent({
-                                  ...content,
-                                  videoLayoutMode: 'manual',
-                                  videos: reorderArray(content.videos, i, i + 1),
-                                })
-                              }
-                              title="Move down in ranking"
-                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </button>
-                            <select
-                              aria-label={`Rank for ${v.title}`}
-                              value={i}
-                              onChange={(e) =>
-                                onUpdateContent({
-                                  ...content,
-                                  videoLayoutMode: 'manual',
-                                  videos: reorderArray(content.videos, i, Number(e.target.value)),
-                                })
-                              }
-                              className="bg-transparent border-b font-mono text-[11px] py-0.5 outline-none"
-                              style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
-                            >
-                              {content.videos.map((_, rIdx) => (
-                                <option
-                                  key={rIdx}
-                                  value={rIdx}
-                                  style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
-                                >
-                                  #{rIdx + 1}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
+                        <div
+                          className="flex items-center gap-4 shrink-0"
+                          onMouseDown={(e) => e.stopPropagation()}
+                        >
                           <button
                             onClick={() =>
                               onUpdateContent({
@@ -940,16 +931,37 @@ export function AdminPanel({
                 onUpdateContent={onUpdateContent}
               />
 
-              <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <div className="divide-y select-none" style={{ borderColor: 'var(--border)' }}>
                 {content.models.map((m, i) => {
                   const isOpen = expandedRow === m.id;
+                  const isDragging = cadRowDrag.draggingId === m.id;
+                  const isDropTarget =
+                    cadRowDrag.overId === m.id && cadRowDrag.draggingId !== m.id;
+
                   return (
-                    <div key={m.id} className="py-3.5">
-                      <div className="flex items-center justify-between gap-4">
+                    <div
+                      key={m.id}
+                      data-drag-scope="admin-cad-rows"
+                      data-drag-id={m.id}
+                      className="py-3.5 transition-all"
+                      style={{
+                        opacity: isDragging ? 0.4 : 1,
+                        borderTop: isDropTarget ? '2px solid var(--accent)' : undefined,
+                      }}
+                    >
+                      <div
+                        onMouseDown={(e) => cadRowDrag.startDrag(e, m.id, m.title)}
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="flex items-center justify-between gap-4 cursor-grab active:cursor-grabbing"
+                      >
                         <button
-                          onClick={() => setExpandedRow(isOpen ? null : m.id)}
+                          onClick={() => {
+                            if (cadRowDrag.consumeDragClick()) return;
+                            setExpandedRow(isOpen ? null : m.id);
+                          }}
                           className="flex flex-1 min-w-0 items-center gap-3 text-left group"
                         >
+                          <GripVertical className="h-4 w-4 shrink-0 opacity-35 group-hover:opacity-80" />
                           <ChevronRight
                             className={`h-4 w-4 shrink-0 opacity-50 transition-transform ${
                               isOpen ? 'rotate-90 opacity-100' : ''
@@ -965,75 +977,18 @@ export function AdminPanel({
                             {m.format}
                           </span>
                         </button>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="flex items-center gap-1 font-mono text-[11px]">
-                            <button
-                              type="button"
-                              disabled={i === 0}
-                              onClick={() =>
-                                onUpdateContent({
-                                  ...content,
-                                  cadLayoutMode: 'manual',
-                                  models: reorderArray(content.models, i, i - 1),
-                                })
-                              }
-                              title="Move up in ranking"
-                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={i === content.models.length - 1}
-                              onClick={() =>
-                                onUpdateContent({
-                                  ...content,
-                                  cadLayoutMode: 'manual',
-                                  models: reorderArray(content.models, i, i + 1),
-                                })
-                              }
-                              title="Move down in ranking"
-                              className="p-0.5 opacity-55 hover:opacity-100 disabled:opacity-20"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </button>
-                            <select
-                              aria-label={`Rank for ${m.title}`}
-                              value={i}
-                              onChange={(e) =>
-                                onUpdateContent({
-                                  ...content,
-                                  cadLayoutMode: 'manual',
-                                  models: reorderArray(content.models, i, Number(e.target.value)),
-                                })
-                              }
-                              className="bg-transparent border-b font-mono text-[11px] py-0.5 outline-none"
-                              style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
-                            >
-                              {content.models.map((_, rIdx) => (
-                                <option
-                                  key={rIdx}
-                                  value={rIdx}
-                                  style={{ backgroundColor: 'var(--bg)', color: 'var(--ink)' }}
-                                >
-                                  #{rIdx + 1}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <button
-                            onClick={() =>
-                              onUpdateContent({
-                                ...content,
-                                models: content.models.filter((_, idx) => idx !== i),
-                              })
-                            }
-                            className="text-red-400 text-xs font-mono opacity-65 hover:opacity-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                        <button
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={() =>
+                            onUpdateContent({
+                              ...content,
+                              models: content.models.filter((_, idx) => idx !== i),
+                            })
+                          }
+                          className="text-red-400 text-xs font-mono opacity-65 hover:opacity-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
 
                       {isOpen && (
@@ -1663,6 +1618,21 @@ export function AdminPanel({
           )}
         </main>
       </div>
+
+      {(videoRowDrag.ghost || cadRowDrag.ghost) && (
+        <div
+          className="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-bold shadow-2xl"
+          style={{
+            left: (videoRowDrag.ghost || cadRowDrag.ghost)!.x,
+            top: (videoRowDrag.ghost || cadRowDrag.ghost)!.y,
+            backgroundColor: 'var(--accent)',
+            color: 'var(--accent-text)',
+            borderColor: 'var(--ink)',
+          }}
+        >
+          Moving: {(videoRowDrag.ghost || cadRowDrag.ghost)!.label}
+        </div>
+      )}
     </div>
   );
 }

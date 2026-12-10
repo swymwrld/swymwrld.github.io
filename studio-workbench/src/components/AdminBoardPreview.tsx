@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import {
-  ArrowLeftRight,
   Box,
-  ChevronLeft,
-  ChevronRight,
   Cpu,
   Eye,
   EyeOff,
+  GripVertical,
   Layers,
   Sparkles,
   SlidersHorizontal,
@@ -23,6 +21,7 @@ import {
 } from './VideoStudioSection';
 import { computeCadBoardLayout, normalizeFormat } from './CadLabSection';
 import { sanitizeUrl } from '../lib/security';
+import { useDragReorder } from '../lib/useDragReorder';
 
 interface AdminBoardPreviewProps {
   kind: 'videos' | 'cad';
@@ -52,7 +51,6 @@ export function AdminBoardPreview({
   onUpdateContent,
 }: AdminBoardPreviewProps) {
   const [showPreview, setShowPreview] = useState(true);
-  const [pickedId, setPickedId] = useState<string | null>(null);
 
   const mode =
     kind === 'videos'
@@ -60,7 +58,6 @@ export function AdminBoardPreview({
       : content.cadLayoutMode || 'auto';
 
   const setMode = (nextMode: 'auto' | 'manual') => {
-    setPickedId(null);
     if (kind === 'videos') {
       onUpdateContent({ ...content, videoLayoutMode: nextMode });
     } else {
@@ -68,38 +65,30 @@ export function AdminBoardPreview({
     }
   };
 
-  const handleTileClick = (clickedId: string) => {
-    if (mode !== 'manual') return;
-    if (!pickedId) {
-      setPickedId(clickedId);
-      return;
-    }
-    if (pickedId === clickedId) {
-      setPickedId(null);
-      return;
-    }
-
+  const dragScope = kind === 'videos' ? 'preview-videos' : 'preview-cad';
+  const drag = useDragReorder(dragScope, (fromId, toId) => {
     if (kind === 'videos') {
-      const fromIdx = content.videos.findIndex((v) => v.id === pickedId);
-      const toIdx = content.videos.findIndex((v) => v.id === clickedId);
+      const fromIdx = content.videos.findIndex((v) => v.id === fromId);
+      const toIdx = content.videos.findIndex((v) => v.id === toId);
       if (fromIdx >= 0 && toIdx >= 0) {
         onUpdateContent({
           ...content,
+          videoLayoutMode: 'manual',
           videos: moveItem(content.videos, fromIdx, toIdx),
         });
       }
     } else {
-      const fromIdx = content.models.findIndex((m) => m.id === pickedId);
-      const toIdx = content.models.findIndex((m) => m.id === clickedId);
+      const fromIdx = content.models.findIndex((m) => m.id === fromId);
+      const toIdx = content.models.findIndex((m) => m.id === toId);
       if (fromIdx >= 0 && toIdx >= 0) {
         onUpdateContent({
           ...content,
+          cadLayoutMode: 'manual',
           models: moveItem(content.models, fromIdx, toIdx),
         });
       }
     }
-    setPickedId(null);
-  };
+  });
 
   const cycleVideoSpan = (e: React.MouseEvent, id: string, current: VideoBlockSpan) => {
     e.stopPropagation();
@@ -122,29 +111,6 @@ export function AdminBoardPreview({
     });
   };
 
-  const nudgeRank = (e: React.MouseEvent, id: string, delta: -1 | 1) => {
-    e.stopPropagation();
-    if (kind === 'videos') {
-      const idx = content.videos.findIndex((v) => v.id === id);
-      if (idx < 0) return;
-      const target = Math.max(0, Math.min(content.videos.length - 1, idx + delta));
-      onUpdateContent({
-        ...content,
-        videoLayoutMode: 'manual',
-        videos: moveItem(content.videos, idx, target),
-      });
-    } else {
-      const idx = content.models.findIndex((m) => m.id === id);
-      if (idx < 0) return;
-      const target = Math.max(0, Math.min(content.models.length - 1, idx + delta));
-      onUpdateContent({
-        ...content,
-        cadLayoutMode: 'manual',
-        models: moveItem(content.models, idx, target),
-      });
-    }
-  };
-
   const videoLayout =
     kind === 'videos'
       ? computeVideoBoardLayout(
@@ -159,12 +125,6 @@ export function AdminBoardPreview({
     kind === 'cad'
       ? computeCadBoardLayout(content.models, mode, content.cadLayoutSpans || {})
       : null;
-
-  const pickedLabel = pickedId
-    ? (kind === 'videos'
-        ? content.videos.find((v) => v.id === pickedId)?.title
-        : content.models.find((m) => m.id === pickedId)?.title) || 'Selected item'
-    : '';
 
   return (
     <div className="space-y-4 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
@@ -195,7 +155,7 @@ export function AdminBoardPreview({
             }}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Manual Ranking &amp; Layout</span>
+            <span>Manual Drag &amp; Layout</span>
           </button>
         </div>
 
@@ -209,29 +169,15 @@ export function AdminBoardPreview({
         </button>
       </div>
 
-      {/* Contextual Mode Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono opacity-75">
+      {/* Contextual Help */}
+      <div className="text-xs font-mono opacity-75">
         {mode === 'auto' ? (
           <span>
-            Auto mode packs items by aspect ratio cleanly. Switch to{' '}
-            <button
-              type="button"
-              onClick={() => setMode('manual')}
-              className="underline underline-offset-4"
-              style={{ color: 'var(--accent)' }}
-            >
-              Manual
-            </button>{' '}
-            to set exact #1, #2, #3 placement and block sizes directly below.
-          </span>
-        ) : pickedId ? (
-          <span style={{ color: 'var(--accent)' }}>
-            <ArrowLeftRight className="inline h-3.5 w-3.5 mr-1.5" />
-            Moving &ldquo;{pickedLabel}&rdquo; — click any target block below to place it there (or click again to cancel).
+            Auto arranges items cleanly by aspect ratio. Hold Left or Right click and drag any block below (or any row) to switch to Manual placement immediately.
           </span>
         ) : (
           <span>
-            Manual mode active: click any preview tile to pick &amp; move it, use ←/→ arrows, or click a tile&apos;s size badge, then click Push to Live.
+            Manual mode active: hold Left or Right mouse button and drag any block directly onto another block to place it there. Click a block&apos;s size tag to resize it, then click Push to Live.
           </span>
         )}
       </div>
@@ -239,7 +185,7 @@ export function AdminBoardPreview({
       {/* Live Scaled User-Panel Preview Grid */}
       {showPreview && (
         <div
-          className="relative rounded-xl border p-3"
+          className="relative rounded-xl border p-3 select-none"
           style={{
             borderColor: 'var(--mat-ruler)',
             backgroundColor: 'rgba(0, 0, 0, 0.22)',
@@ -254,7 +200,7 @@ export function AdminBoardPreview({
             <span>
               USER PANEL PREVIEW · {kind === 'videos' ? '01 SELECTED CUTS' : '03 3D CAD BENCH'}
             </span>
-            <span>{mode.toUpperCase()} MODE</span>
+            <span>{mode.toUpperCase()} · HOLD &amp; DRAG TO REORDER</span>
           </div>
 
           {kind === 'videos' && videoLayout && (
@@ -266,7 +212,8 @@ export function AdminBoardPreview({
                   sanitizeUrl(v.thumbnail) ||
                   (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
                 const vert = isVerticalVideo(v);
-                const isPicked = pickedId === v.id;
+                const isDragging = drag.draggingId === v.id;
+                const isDropTarget = drag.overId === v.id && drag.draggingId !== v.id;
                 const spanCls =
                   role === 'hero'
                     ? 'col-span-6 row-span-2'
@@ -279,20 +226,23 @@ export function AdminBoardPreview({
                 return (
                   <div
                     key={v.id}
-                    onClick={() => handleTileClick(v.id)}
-                    className={`group relative overflow-hidden rounded-lg border p-2 flex flex-col justify-between transition-all ${spanCls} ${
-                      mode === 'manual' ? 'cursor-pointer hover:border-[var(--accent)]' : ''
-                    }`}
+                    data-drag-scope={dragScope}
+                    data-drag-id={v.id}
+                    onMouseDown={(e) => drag.startDrag(e, v.id, v.title)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`group relative overflow-hidden rounded-lg border p-2 flex flex-col justify-between transition-all cursor-grab active:cursor-grabbing ${spanCls}`}
                     style={{
-                      borderColor: isPicked ? 'var(--accent)' : 'var(--border)',
+                      borderColor: isDropTarget ? 'var(--accent)' : 'var(--border)',
                       backgroundColor: 'var(--surface)',
-                      boxShadow: isPicked ? '0 0 0 2px var(--accent)' : undefined,
+                      opacity: isDragging ? 0.42 : 1,
+                      boxShadow: isDropTarget ? '0 0 0 2px var(--accent)' : undefined,
                     }}
                   >
                     {thumb && (
                       <img
                         src={thumb}
                         alt=""
+                        draggable={false}
                         className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
                       />
                     )}
@@ -301,40 +251,22 @@ export function AdminBoardPreview({
                     {/* Top Bar */}
                     <div className="relative z-10 flex items-center justify-between gap-1 font-mono text-[9px]">
                       <span
-                        className="rounded px-1.5 py-0.5 font-bold"
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold"
                         style={{ backgroundColor: 'rgba(0,0,0,0.7)', color: 'var(--accent)' }}
                       >
+                        <GripVertical className="h-2.5 w-2.5 opacity-75" />
                         #{idx + 1} · {vert ? '9:16' : '16:9'}
                       </span>
 
-                      {mode === 'manual' && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => nudgeRank(e, v.id, -1)}
-                            title="Move earlier"
-                            className="rounded bg-black/75 px-1 py-0.5 hover:text-[var(--accent)]"
-                          >
-                            <ChevronLeft className="h-2.5 w-2.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => nudgeRank(e, v.id, 1)}
-                            title="Move later"
-                            className="rounded bg-black/75 px-1 py-0.5 hover:text-[var(--accent)]"
-                          >
-                            <ChevronRight className="h-2.5 w-2.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => cycleVideoSpan(e, v.id, role)}
-                            title="Cycle block size"
-                            className="rounded bg-black/80 px-1.5 py-0.5 text-[8px] uppercase text-white hover:text-[var(--accent)]"
-                          >
-                            {VIDEO_SPAN_LABEL[role]}
-                          </button>
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => cycleVideoSpan(e, v.id, role)}
+                        title="Click to resize block"
+                        className="rounded bg-black/80 px-1.5 py-0.5 text-[8px] uppercase text-white hover:text-[var(--accent)]"
+                      >
+                        {VIDEO_SPAN_LABEL[role]}
+                      </button>
                     </div>
 
                     {/* Title */}
@@ -358,7 +290,7 @@ export function AdminBoardPreview({
                 }}
               >
                 <div className="flex items-center justify-between font-mono text-[9px]">
-                  <span style={{ color: 'var(--accent)' }}>LIVE 3D STAGE (DEFAULTS TO #1)</span>
+                  <span style={{ color: 'var(--accent)' }}>LIVE 3D STAGE (#1 LEADS)</span>
                   <span className="opacity-65">6×2</span>
                 </div>
                 <div className="flex items-center justify-center opacity-50">
@@ -372,55 +304,40 @@ export function AdminBoardPreview({
               {cadLayout.orderedModels.map((m, idx) => {
                 const span = cadLayout.spanMap.get(m.id) || 'compact';
                 const fmt = normalizeFormat(m);
-                const isPicked = pickedId === m.id;
+                const isDragging = drag.draggingId === m.id;
+                const isDropTarget = drag.overId === m.id && drag.draggingId !== m.id;
                 const spanCls = span === 'wide' ? 'col-span-6 row-span-1' : 'col-span-3 row-span-1';
 
                 return (
                   <div
                     key={m.id}
-                    onClick={() => handleTileClick(m.id)}
-                    className={`relative overflow-hidden rounded-lg border p-2 flex flex-col justify-between transition-all ${spanCls} ${
-                      mode === 'manual' ? 'cursor-pointer hover:border-[var(--accent)]' : ''
-                    }`}
+                    data-drag-scope={dragScope}
+                    data-drag-id={m.id}
+                    onMouseDown={(e) => drag.startDrag(e, m.id, m.title)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`relative overflow-hidden rounded-lg border p-2 flex flex-col justify-between transition-all cursor-grab active:cursor-grabbing ${spanCls}`}
                     style={{
-                      borderColor: isPicked ? 'var(--accent)' : 'var(--border)',
+                      borderColor: isDropTarget ? 'var(--accent)' : 'var(--border)',
                       backgroundColor: 'var(--surface)',
-                      boxShadow: isPicked ? '0 0 0 2px var(--accent)' : undefined,
+                      opacity: isDragging ? 0.42 : 1,
+                      boxShadow: isDropTarget ? '0 0 0 2px var(--accent)' : undefined,
                     }}
                   >
                     <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
-                      <span style={{ color: 'var(--accent)' }}>
+                      <span className="inline-flex items-center gap-1" style={{ color: 'var(--accent)' }}>
+                        <GripVertical className="h-2.5 w-2.5 opacity-75" />
                         #{idx + 1} · {fmt}
                       </span>
 
-                      {mode === 'manual' && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => nudgeRank(e, m.id, -1)}
-                            title="Move earlier"
-                            className="rounded bg-black/50 px-1 py-0.5 hover:text-[var(--accent)]"
-                          >
-                            <ChevronLeft className="h-2.5 w-2.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => nudgeRank(e, m.id, 1)}
-                            title="Move later"
-                            className="rounded bg-black/50 px-1 py-0.5 hover:text-[var(--accent)]"
-                          >
-                            <ChevronRight className="h-2.5 w-2.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => toggleCadSpan(e, m.id, span)}
-                            title="Toggle Compact / Wide"
-                            className="rounded bg-black/60 px-1.5 py-0.5 text-[8px] uppercase hover:text-[var(--accent)]"
-                          >
-                            {span === 'wide' ? '6×1 Wide' : '3×1 Small'}
-                          </button>
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => toggleCadSpan(e, m.id, span)}
+                        title="Click to toggle Compact / Wide"
+                        className="rounded bg-black/60 px-1.5 py-0.5 text-[8px] uppercase hover:text-[var(--accent)]"
+                      >
+                        {span === 'wide' ? '6×1 Wide' : '3×1 Small'}
+                      </button>
                     </div>
 
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -438,6 +355,22 @@ export function AdminBoardPreview({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Floating Drag Ghost Badge */}
+      {drag.ghost && (
+        <div
+          className="pointer-events-none fixed z-[9998] -translate-x-1/2 -translate-y-1/2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-bold shadow-2xl"
+          style={{
+            left: drag.ghost.x,
+            top: drag.ghost.y,
+            backgroundColor: 'var(--accent)',
+            color: 'var(--accent-text)',
+            borderColor: 'var(--ink)',
+          }}
+        >
+          Moving: {drag.ghost.label}
         </div>
       )}
     </div>
