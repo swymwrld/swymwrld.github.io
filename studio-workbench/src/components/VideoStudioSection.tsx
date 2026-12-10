@@ -30,26 +30,60 @@ function urlLower(v: VideoItem): string {
 }
 
 export type CutBlockRole = VideoBlockSpan;
+export const BOOKING_TILE_ID = '__booking_cta__';
+
+export type VideoBoardItem =
+  | { kind: 'video'; video: VideoItem; role: VideoBlockSpan; cutNumber: number }
+  | { kind: 'booking'; id: typeof BOOKING_TILE_ID; role: VideoBlockSpan };
 
 export function computeVideoBoardLayout(
   filtered: VideoItem[],
   filter: string,
   layoutMode: 'auto' | 'manual' = 'auto',
-  manualSpans: Record<string, VideoBlockSpan> = {}
-): { orderedFiltered: VideoItem[]; roleMap: Map<string, VideoBlockSpan> } {
+  manualSpans: Record<string, VideoBlockSpan> = {},
+  includeBooking = false,
+  boardOrder?: string[]
+): { orderedFiltered: VideoItem[]; roleMap: Map<string, VideoBlockSpan>; items: VideoBoardItem[] } {
   const roleMap = new Map<string, VideoBlockSpan>();
 
   if (layoutMode === 'manual') {
-    filtered.forEach((v, idx) => {
-      const custom = manualSpans[v.id];
-      if (custom) {
-        roleMap.set(v.id, custom);
-      } else {
-        const vert = isVerticalVideo(v);
-        roleMap.set(v.id, vert ? 'tall' : idx === 0 ? 'hero' : 'compact');
-      }
+    const videoById = new Map(filtered.map((v) => [v.id, v]));
+    const baseIds =
+      boardOrder && boardOrder.length > 0
+        ? [...boardOrder]
+        : [...filtered.map((v) => v.id), BOOKING_TILE_ID];
+
+    // Ensure every visible video & booking tile is present without duplicates
+    filtered.forEach((v) => {
+      if (!baseIds.includes(v.id)) baseIds.push(v.id);
     });
-    return { orderedFiltered: filtered, roleMap };
+    if (!baseIds.includes(BOOKING_TILE_ID)) {
+      baseIds.push(BOOKING_TILE_ID);
+    }
+
+    const items: VideoBoardItem[] = [];
+    const orderedFiltered: VideoItem[] = [];
+    let cutIdx = 0;
+
+    baseIds.forEach((id) => {
+      if (id === BOOKING_TILE_ID) {
+        if (!includeBooking) return;
+        const role = manualSpans[BOOKING_TILE_ID] || 'wide';
+        roleMap.set(BOOKING_TILE_ID, role);
+        items.push({ kind: 'booking', id: BOOKING_TILE_ID, role });
+        return;
+      }
+      const v = videoById.get(id);
+      if (!v) return;
+      cutIdx += 1;
+      const custom = manualSpans[v.id];
+      const role = custom || (isVerticalVideo(v) ? 'tall' : cutIdx === 1 ? 'hero' : 'compact');
+      roleMap.set(v.id, role);
+      orderedFiltered.push(v);
+      items.push({ kind: 'video', video: v, role, cutNumber: cutIdx });
+    });
+
+    return { orderedFiltered, roleMap, items };
   }
 
   // Auto mode: pack horizontal (16:9) & vertical (9:16) cuts cleanly
@@ -91,7 +125,20 @@ export function computeVideoBoardLayout(
     roleMap.set(v.id, 'wide');
   });
 
-  return { orderedFiltered, roleMap };
+  const items: VideoBoardItem[] = orderedFiltered.map((v, idx) => ({
+    kind: 'video',
+    video: v,
+    role: roleMap.get(v.id) || 'compact',
+    cutNumber: idx + 1,
+  }));
+
+  if (includeBooking) {
+    const bRole = manualSpans[BOOKING_TILE_ID] || 'wide';
+    roleMap.set(BOOKING_TILE_ID, bRole);
+    items.push({ kind: 'booking', id: BOOKING_TILE_ID, role: bRole });
+  }
+
+  return { orderedFiltered, roleMap, items };
 }
 
 interface VideoStudioSectionProps {
@@ -102,6 +149,8 @@ interface VideoStudioSectionProps {
   copy?: SiteCopy['studio'];
   layoutMode?: 'auto' | 'manual';
   manualSpans?: Record<string, VideoBlockSpan>;
+  boardOrder?: string[];
+  showBookingTile?: boolean;
 }
 
 export function VideoStudioSection({
@@ -112,6 +161,8 @@ export function VideoStudioSection({
   copy = DEFAULT_SITE_COPY.studio,
   layoutMode = 'auto',
   manualSpans = {},
+  boardOrder,
+  showBookingTile = true,
 }: VideoStudioSectionProps) {
   const [filter, setFilter] = useState<'all' | 'car' | 'commercial' | 'amv' | 'vertical'>('all');
 
@@ -135,15 +186,15 @@ export function VideoStudioSection({
     return true;
   });
 
-  const { orderedFiltered, roleMap } = computeVideoBoardLayout(
+  const includeBooking = Boolean(onOpenBooking && filter === 'all' && showBookingTile);
+  const { items: boardItems } = computeVideoBoardLayout(
     filtered,
     filter,
     layoutMode,
-    manualSpans
+    manualSpans,
+    includeBooking,
+    boardOrder
   );
-
-  // Show the booking specimen tile on the mat when viewing All so trailing Bento rows stay balanced
-  const showMatBookingTile = Boolean(onOpenBooking && filter === 'all');
 
   return (
     <section
@@ -254,14 +305,81 @@ export function VideoStudioSection({
 
         {/* Dense Multi-Ratio Bento Grid (Mobile 2-col -> Tablet 4-col -> Desktop/TV 12-col) */}
         <div className="grid grid-cols-2 auto-rows-[160px] gap-2.5 grid-flow-dense sm:grid-cols-4 sm:auto-rows-[185px] sm:gap-3 lg:grid-cols-12 lg:auto-rows-[215px] 2xl:auto-rows-[235px]">
-          {orderedFiltered.map((video, idx) => {
+          {boardItems.map((entry) => {
+            if (entry.kind === 'booking') {
+              const bRole = entry.role;
+              const bSpanClass =
+                bRole === 'tall'
+                  ? 'col-span-1 row-span-2 sm:col-span-2 sm:row-span-2 lg:col-span-3 lg:row-span-2'
+                  : bRole === 'hero'
+                  ? 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-2 lg:col-span-6 lg:row-span-2'
+                  : bRole === 'compact'
+                  ? 'col-span-2 row-span-1 sm:col-span-2 sm:row-span-1 lg:col-span-3 lg:row-span-1'
+                  : 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-1 lg:col-span-6 lg:row-span-1';
+
+              const isWideRow = bRole === 'wide';
+              return (
+                <SpotlightCard
+                  key={BOOKING_TILE_ID}
+                  onClick={onOpenBooking}
+                  cursorLabel="BOOK"
+                  className={`group cursor-pointer p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--accent)] ${bSpanClass}`}
+                >
+                  <div
+                    className={`flex h-full ${
+                      isWideRow
+                        ? 'items-center justify-between gap-3 sm:gap-4'
+                        : 'flex-col justify-between gap-3'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <span
+                        className="inline-flex items-center gap-1.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-widest"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        <Scissors className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> {copy.bookingTileEyebrow}
+                      </span>
+                      <h3
+                        className={`font-display font-bold leading-snug ${
+                          bRole === 'hero'
+                            ? 'text-xl sm:text-3xl'
+                            : bRole === 'compact'
+                            ? 'text-base sm:text-lg line-clamp-2'
+                            : 'text-base sm:text-xl lg:text-2xl'
+                        }`}
+                      >
+                        {copy.bookingTileHeading}
+                      </h3>
+                      <p
+                        className={`${
+                          bRole === 'compact' ? 'hidden' : 'hidden sm:block'
+                        } text-xs max-w-md line-clamp-2`}
+                        style={{ color: 'var(--ink-muted)' }}
+                      >
+                        {copy.bookingTileDesc}
+                      </p>
+                    </div>
+
+                    <div
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 sm:gap-2 self-start rounded-full px-3.5 py-2 sm:px-5 sm:py-2.5 font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-transform duration-300 group-hover:scale-105"
+                      style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+                    >
+                      <span>{copy.bookingTileCta}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    </div>
+                  </div>
+                </SpotlightCard>
+              );
+            }
+
+            const video = entry.video;
+            const role = entry.role;
             const ytId = parseYTId(video.url);
             const vert = isVerticalVideo(video);
-            const role = roleMap.get(video.id) || (vert ? 'tall' : 'wide');
             const thumb =
               sanitizeUrl(video.thumbnail) ||
               (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
-            const cutCode = `CUT-${String(idx + 1).padStart(2, '0')}`;
+            const cutCode = `CUT-${String(entry.cutNumber).padStart(2, '0')}`;
 
             const spanClass =
               role === 'tall'
@@ -434,40 +552,6 @@ export function VideoStudioSection({
               </SpotlightCard>
             );
           })}
-
-          {/* Optional Cutting-Mat Custom Commission Block to complete Bento row symmetry */}
-          {showMatBookingTile && (
-            <SpotlightCard
-              onClick={onOpenBooking}
-              cursorLabel="BOOK"
-              className="group cursor-pointer p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--accent)] col-span-2 row-span-1 sm:col-span-4 sm:row-span-1 lg:col-span-6 lg:row-span-1"
-            >
-              <div className="flex h-full items-center justify-between gap-3 sm:gap-4">
-                <div className="space-y-1 min-w-0">
-                  <span
-                    className="inline-flex items-center gap-1.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-widest"
-                    style={{ color: 'var(--accent)' }}
-                  >
-                    <Scissors className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> {copy.bookingTileEyebrow}
-                  </span>
-                  <h3 className="font-display text-base sm:text-xl lg:text-2xl font-bold leading-snug">
-                    {copy.bookingTileHeading}
-                  </h3>
-                  <p className="hidden sm:block text-xs max-w-md line-clamp-2" style={{ color: 'var(--ink-muted)' }}>
-                    {copy.bookingTileDesc}
-                  </p>
-                </div>
-
-                <div
-                  className="inline-flex shrink-0 items-center gap-1.5 sm:gap-2 rounded-full px-3.5 py-2.5 sm:px-5 sm:py-3 font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-transform duration-300 group-hover:scale-105"
-                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
-                >
-                  <span>{copy.bookingTileCta}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                </div>
-              </div>
-            </SpotlightCard>
-          )}
         </div>
       </div>
 

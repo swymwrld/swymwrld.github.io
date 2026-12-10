@@ -6,6 +6,7 @@ import {
   EyeOff,
   GripVertical,
   Layers,
+  Scissors,
   Sparkles,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import type {
   VideoBlockSpan,
 } from '../types/portfolio';
 import {
+  BOOKING_TILE_ID,
   computeVideoBoardLayout,
   isVerticalVideo,
   parseYTId,
@@ -57,6 +59,8 @@ export function AdminBoardPreview({
       ? content.videoLayoutMode || 'auto'
       : content.cadLayoutMode || 'auto';
 
+  const bookingVisible = content.sectionVisibility?.bookingTile !== false;
+
   const setMode = (nextMode: 'auto' | 'manual') => {
     if (kind === 'videos') {
       onUpdateContent({ ...content, videoLayoutMode: nextMode });
@@ -65,16 +69,44 @@ export function AdminBoardPreview({
     }
   };
 
+  const toggleBookingVisible = () => {
+    onUpdateContent({
+      ...content,
+      sectionVisibility: {
+        ...(content.sectionVisibility || {}),
+        bookingTile: !bookingVisible,
+      },
+    });
+  };
+
   const dragScope = kind === 'videos' ? 'preview-videos' : 'preview-cad';
   const drag = useDragReorder(dragScope, (fromId, toId) => {
     if (kind === 'videos') {
-      const fromIdx = content.videos.findIndex((v) => v.id === fromId);
-      const toIdx = content.videos.findIndex((v) => v.id === toId);
+      // Build full ordered list of IDs including BOOKING_TILE_ID
+      const curOrder =
+        content.videoBoardOrder && content.videoBoardOrder.length > 0
+          ? [...content.videoBoardOrder]
+          : [...content.videos.map((v) => v.id), BOOKING_TILE_ID];
+      content.videos.forEach((v) => {
+        if (!curOrder.includes(v.id)) curOrder.push(v.id);
+      });
+      if (!curOrder.includes(BOOKING_TILE_ID)) curOrder.push(BOOKING_TILE_ID);
+
+      const fromIdx = curOrder.indexOf(fromId);
+      const toIdx = curOrder.indexOf(toId);
       if (fromIdx >= 0 && toIdx >= 0) {
+        const nextOrder = moveItem(curOrder, fromIdx, toIdx);
+        // Sync content.videos array order to match the relative order in nextOrder
+        const videoMap = new Map(content.videos.map((v) => [v.id, v]));
+        const nextVideos = nextOrder
+          .map((id) => videoMap.get(id))
+          .filter((v): v is NonNullable<typeof v> => Boolean(v));
+
         onUpdateContent({
           ...content,
           videoLayoutMode: 'manual',
-          videos: moveItem(content.videos, fromIdx, toIdx),
+          videoBoardOrder: nextOrder,
+          videos: nextVideos,
         });
       }
     } else {
@@ -116,7 +148,9 @@ export function AdminBoardPreview({
           content.videos,
           'all',
           mode,
-          content.videoLayoutSpans || {}
+          content.videoLayoutSpans || {},
+          bookingVisible,
+          content.videoBoardOrder
         )
       : null;
 
@@ -127,7 +161,7 @@ export function AdminBoardPreview({
 
   return (
     <div className="space-y-4 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
-      {/* Auto vs Manual Switch & Preview Toggle */}
+      {/* Auto vs Manual Switch & Preview Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <button
@@ -158,25 +192,41 @@ export function AdminBoardPreview({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowPreview((p) => !p)}
-          className="inline-flex items-center gap-1.5 font-mono text-xs opacity-70 hover:opacity-100"
-        >
-          {showPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-          <span>{showPreview ? 'Hide Live Preview' : 'Show Live Preview'}</span>
-        </button>
+        <div className="flex items-center gap-4">
+          {kind === 'videos' && (
+            <button
+              type="button"
+              onClick={toggleBookingVisible}
+              className="inline-flex items-center gap-1.5 font-mono text-xs transition-opacity"
+              style={{
+                color: bookingVisible ? 'var(--accent)' : 'var(--ink-muted)',
+                opacity: bookingVisible ? 1 : 0.65,
+              }}
+            >
+              <Scissors className="h-3.5 w-3.5" />
+              <span>Book CTA Tile: {bookingVisible ? 'ON' : 'OFF'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowPreview((p) => !p)}
+            className="inline-flex items-center gap-1.5 font-mono text-xs opacity-70 hover:opacity-100"
+          >
+            {showPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            <span>{showPreview ? 'Hide Live Preview' : 'Show Live Preview'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Contextual Help */}
       <div className="text-xs font-mono opacity-75">
         {mode === 'auto' ? (
           <span>
-            Auto arranges items cleanly by format &amp; aspect ratio. Hold Left or Right click and drag any block below (or any row) to switch to Manual placement immediately.
+            Auto arranges items cleanly by format &amp; aspect ratio. Hold Left or Right click and drag any block below (including Book an Edit or any row) to switch to Manual placement immediately.
           </span>
         ) : (
           <span>
-            Manual mode active: hold Left or Right mouse button and drag any block directly onto another block to place it there. Click a block&apos;s size tag to resize it, then click Push to Live.
+            Manual mode active: hold Left or Right mouse button and drag any block (including Book an Edit) directly onto another block to place it there. Click a block&apos;s size tag to resize it, then click Push to Live.
           </span>
         )}
       </div>
@@ -204,8 +254,75 @@ export function AdminBoardPreview({
 
           {kind === 'videos' && videoLayout && (
             <div className="grid grid-cols-12 auto-rows-[56px] gap-2 grid-flow-dense">
-              {videoLayout.orderedFiltered.map((v, idx) => {
-                const role = videoLayout.roleMap.get(v.id) || 'compact';
+              {videoLayout.items.map((entry, idx) => {
+                if (entry.kind === 'booking') {
+                  const role = entry.role;
+                  const isDragging = drag.draggingId === BOOKING_TILE_ID;
+                  const isDropTarget =
+                    drag.overId === BOOKING_TILE_ID && drag.draggingId !== BOOKING_TILE_ID;
+                  const spanCls =
+                    role === 'hero'
+                      ? 'col-span-6 row-span-2'
+                      : role === 'tall'
+                      ? 'col-span-3 row-span-2'
+                      : role === 'wide'
+                      ? 'col-span-6 row-span-1'
+                      : 'col-span-3 row-span-1';
+
+                  return (
+                    <div
+                      key={BOOKING_TILE_ID}
+                      data-drag-scope={dragScope}
+                      data-drag-id={BOOKING_TILE_ID}
+                      onMouseDown={(e) =>
+                        drag.startDrag(e, BOOKING_TILE_ID, 'Book an Edit Block')
+                      }
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={`group relative overflow-hidden rounded-lg border border-dashed p-2 flex flex-col justify-between transition-all cursor-grab active:cursor-grabbing ${spanCls}`}
+                      style={{
+                        borderColor: isDropTarget ? 'var(--accent)' : 'var(--accent)',
+                        backgroundColor: 'rgba(0,0,0,0.35)',
+                        opacity: isDragging ? 0.42 : 1,
+                        boxShadow: isDropTarget ? '0 0 0 2px var(--accent)' : undefined,
+                      }}
+                    >
+                      <div className="relative z-10 flex items-center justify-between gap-1 font-mono text-[9px]">
+                        <span
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold"
+                          style={{ backgroundColor: 'rgba(0,0,0,0.75)', color: 'var(--accent)' }}
+                        >
+                          <GripVertical className="h-2.5 w-2.5 opacity-75" />
+                          #{idx + 1} · BOOK CTA
+                        </span>
+
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => cycleVideoSpan(e, BOOKING_TILE_ID, role)}
+                          title="Click to resize Book an Edit block"
+                          className="rounded bg-black/80 px-1.5 py-0.5 text-[8px] uppercase text-white hover:text-[var(--accent)]"
+                        >
+                          {SPAN_LABEL[role]}
+                        </button>
+                      </div>
+
+                      <div className="relative z-10 flex items-center justify-between gap-2 min-w-0">
+                        <span className="truncate font-display text-[11px] font-bold text-white">
+                          Need a bespoke reel or motion edit?
+                        </span>
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[8px] font-bold uppercase"
+                          style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+                        >
+                          Book an Edit
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const v = entry.video;
+                const role = entry.role;
                 const ytId = parseYTId(v.url);
                 const thumb =
                   sanitizeUrl(v.thumbnail) ||

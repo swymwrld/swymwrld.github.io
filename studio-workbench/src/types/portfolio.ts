@@ -179,6 +179,7 @@ export interface PortfolioContent {
   cadLayoutMode?: 'auto' | 'manual';
   videoLayoutSpans?: Record<string, VideoBlockSpan>;
   cadLayoutSpans?: Record<string, CadBlockSpan>;
+  videoBoardOrder?: string[];
   sectionVisibility?: Record<string, boolean>;
   navVisibility?: Record<string, boolean>;
   awwwardsTheme?: string;

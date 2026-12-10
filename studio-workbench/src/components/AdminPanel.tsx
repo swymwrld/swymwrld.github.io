@@ -264,10 +264,20 @@ export function AdminPanel({
     const fromIdx = content.videos.findIndex((v) => v.id === fromId);
     const toIdx = content.videos.findIndex((v) => v.id === toId);
     if (fromIdx >= 0 && toIdx >= 0) {
+      const nextVideos = reorderArray(content.videos, fromIdx, toIdx);
+      const nextOrder =
+        content.videoBoardOrder && content.videoBoardOrder.length > 0
+          ? reorderArray(
+              content.videoBoardOrder,
+              content.videoBoardOrder.indexOf(fromId),
+              content.videoBoardOrder.indexOf(toId)
+            )
+          : undefined;
       onUpdateContent({
         ...content,
         videoLayoutMode: 'manual',
-        videos: reorderArray(content.videos, fromIdx, toIdx),
+        videos: nextVideos,
+        ...(nextOrder ? { videoBoardOrder: nextOrder } : {}),
       });
     }
   });

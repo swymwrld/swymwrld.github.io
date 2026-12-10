@@ -258,6 +258,8 @@ export function App() {
             copy={siteCopy.studio}
             layoutMode={content.videoLayoutMode || 'auto'}
             manualSpans={content.videoLayoutSpans}
+            boardOrder={content.videoBoardOrder}
+            showBookingTile={vis.bookingTile !== false}
           />
         )}
 
