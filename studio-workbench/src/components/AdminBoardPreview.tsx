@@ -29,8 +29,8 @@ interface AdminBoardPreviewProps {
   onUpdateContent: (next: PortfolioContent) => void;
 }
 
-const VIDEO_SPAN_ORDER: VideoBlockSpan[] = ['hero', 'tall', 'compact', 'wide'];
-const VIDEO_SPAN_LABEL: Record<VideoBlockSpan, string> = {
+const SPAN_ORDER: VideoBlockSpan[] = ['hero', 'tall', 'compact', 'wide'];
+const SPAN_LABEL: Record<VideoBlockSpan, string> = {
   hero: '6×2 Hero',
   tall: '3×2 Tall',
   compact: '3×1 Small',
@@ -92,8 +92,7 @@ export function AdminBoardPreview({
 
   const cycleVideoSpan = (e: React.MouseEvent, id: string, current: VideoBlockSpan) => {
     e.stopPropagation();
-    const nextSpan =
-      VIDEO_SPAN_ORDER[(VIDEO_SPAN_ORDER.indexOf(current) + 1) % VIDEO_SPAN_ORDER.length];
+    const nextSpan = SPAN_ORDER[(SPAN_ORDER.indexOf(current) + 1) % SPAN_ORDER.length];
     onUpdateContent({
       ...content,
       videoLayoutMode: 'manual',
@@ -101,9 +100,9 @@ export function AdminBoardPreview({
     });
   };
 
-  const toggleCadSpan = (e: React.MouseEvent, id: string, current: CadBlockSpan) => {
+  const cycleCadSpan = (e: React.MouseEvent, id: string, current: CadBlockSpan) => {
     e.stopPropagation();
-    const nextSpan: CadBlockSpan = current === 'wide' ? 'compact' : 'wide';
+    const nextSpan = SPAN_ORDER[(SPAN_ORDER.indexOf(current) + 1) % SPAN_ORDER.length] as CadBlockSpan;
     onUpdateContent({
       ...content,
       cadLayoutMode: 'manual',
@@ -173,7 +172,7 @@ export function AdminBoardPreview({
       <div className="text-xs font-mono opacity-75">
         {mode === 'auto' ? (
           <span>
-            Auto arranges items cleanly by aspect ratio. Hold Left or Right click and drag any block below (or any row) to switch to Manual placement immediately.
+            Auto arranges items cleanly by format &amp; aspect ratio. Hold Left or Right click and drag any block below (or any row) to switch to Manual placement immediately.
           </span>
         ) : (
           <span>
@@ -265,7 +264,7 @@ export function AdminBoardPreview({
                         title="Click to resize block"
                         className="rounded bg-black/80 px-1.5 py-0.5 text-[8px] uppercase text-white hover:text-[var(--accent)]"
                       >
-                        {VIDEO_SPAN_LABEL[role]}
+                        {SPAN_LABEL[role]}
                       </button>
                     </div>
 
@@ -281,32 +280,19 @@ export function AdminBoardPreview({
 
           {kind === 'cad' && cadLayout && (
             <div className="grid grid-cols-12 auto-rows-[56px] gap-2 grid-flow-dense">
-              {/* Lead Stage Slot */}
-              <div
-                className="col-span-6 row-span-2 rounded-lg border p-3 flex flex-col justify-between"
-                style={{
-                  borderColor: 'var(--accent)',
-                  backgroundColor: 'rgba(0, 0, 0, 0.35)',
-                }}
-              >
-                <div className="flex items-center justify-between font-mono text-[9px]">
-                  <span style={{ color: 'var(--accent)' }}>LIVE 3D STAGE (#1 LEADS)</span>
-                  <span className="opacity-65">6×2</span>
-                </div>
-                <div className="flex items-center justify-center opacity-50">
-                  <Box className="h-7 w-7" style={{ color: 'var(--accent)' }} />
-                </div>
-                <div className="truncate font-display text-xs font-bold">
-                  #1 · {cadLayout.orderedModels[0]?.title || 'No Model'}
-                </div>
-              </div>
-
               {cadLayout.orderedModels.map((m, idx) => {
                 const span = cadLayout.spanMap.get(m.id) || 'compact';
                 const fmt = normalizeFormat(m);
                 const isDragging = drag.draggingId === m.id;
                 const isDropTarget = drag.overId === m.id && drag.draggingId !== m.id;
-                const spanCls = span === 'wide' ? 'col-span-6 row-span-1' : 'col-span-3 row-span-1';
+                const spanCls =
+                  span === 'hero'
+                    ? 'col-span-6 row-span-2'
+                    : span === 'tall'
+                    ? 'col-span-3 row-span-2'
+                    : span === 'wide'
+                    ? 'col-span-6 row-span-1'
+                    : 'col-span-3 row-span-1';
 
                 return (
                   <div
@@ -332,24 +318,25 @@ export function AdminBoardPreview({
                       <button
                         type="button"
                         onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => toggleCadSpan(e, m.id, span)}
-                        title="Click to toggle Compact / Wide"
+                        onClick={(e) => cycleCadSpan(e, m.id, span)}
+                        title="Click to resize block"
                         className="rounded bg-black/60 px-1.5 py-0.5 text-[8px] uppercase hover:text-[var(--accent)]"
                       >
-                        {span === 'wide' ? '6×1 Wide' : '3×1 Small'}
+                        {SPAN_LABEL[span]}
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center justify-center opacity-45">
                       {fmt === 'OBJ' ? (
-                        <Cpu className="h-3 w-3 shrink-0 opacity-60" />
+                        <Cpu className="h-4 w-4" />
                       ) : fmt === 'GLTF' ? (
-                        <Layers className="h-3 w-3 shrink-0 opacity-60" />
+                        <Layers className="h-4 w-4" />
                       ) : (
-                        <Box className="h-3 w-3 shrink-0 opacity-60" />
+                        <Box className="h-4 w-4" />
                       )}
-                      <span className="truncate font-display text-[11px] font-bold">{m.title}</span>
                     </div>
+
+                    <div className="truncate font-display text-[11px] font-bold">{m.title}</div>
                   </div>
                 );
               })}

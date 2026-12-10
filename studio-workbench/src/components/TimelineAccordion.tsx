@@ -24,12 +24,8 @@ export function TimelineAccordion({
   showLyrics = false,
   copy = DEFAULT_SITE_COPY.about,
 }: TimelineAccordionProps) {
-  // Default open to the Freelance Creative Technologist item if present
-  const defaultIdx = Math.max(
-    0,
-    timeline.findIndex((t) => t.title.toLowerCase().includes('freelance'))
-  );
-  const [openIdx, setOpenIdx] = useState<number | null>(defaultIdx);
+  // Keep all background timeline items collapsed cleanly on initial load
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
 
   // Order freelance first on display while preserving raw entries in Admin
   const sortedTimeline = [...timeline].sort((a, b) => {

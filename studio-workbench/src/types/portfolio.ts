@@ -168,7 +168,7 @@ export interface SiteCopy {
 }
 
 export type VideoBlockSpan = 'hero' | 'tall' | 'compact' | 'wide';
-export type CadBlockSpan = 'compact' | 'wide';
+export type CadBlockSpan = 'hero' | 'tall' | 'compact' | 'wide';
 
 export interface PortfolioContent {
   profile: ProfileData;

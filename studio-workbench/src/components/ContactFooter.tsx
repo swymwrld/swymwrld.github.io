@@ -138,10 +138,10 @@ export function ContactFooter({
               href={sanitizeUrl(profile.resumeUrl)}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between whitespace-nowrap rounded-full border px-5 py-3 font-semibold transition-all hover:-translate-y-0.5"
+              className="flex items-center justify-between whitespace-nowrap rounded-full border px-5 py-3 font-medium transition-all hover:-translate-y-0.5"
               style={{
-                borderColor: 'var(--accent)',
-                backgroundColor: 'var(--surface-alt)',
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--surface)',
                 color: 'var(--ink)',
               }}
             >

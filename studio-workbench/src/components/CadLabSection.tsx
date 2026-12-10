@@ -3,15 +3,7 @@ import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import {
-  Box,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
-  Layers,
-  Maximize2,
-  X,
-} from 'lucide-react';
+import { Maximize2, X } from 'lucide-react';
 import type { CadBlockSpan, ModelItem, SiteCopy } from '../types/portfolio';
 import { sanitizeUrl } from '../lib/security';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
@@ -19,16 +11,35 @@ import { DecryptedText } from './reactbits/DecryptedText';
 import { SplitText } from './reactbits/SplitText';
 import { SpotlightCard } from './reactbits/SpotlightCard';
 
-function ObjThreeViewer({ url }: { url: string }) {
+function ObjThreeViewer({
+  url,
+  autoSpin = false,
+}: {
+  url: string;
+  autoSpin?: boolean;
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [inView, setInView] = useState(false);
+
+  // Only spin/render frames continuously when scrolled inside the viewport
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => setInView(Boolean(entries[0]?.isIntersecting)),
+      { threshold: 0.05 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container || !url) return;
 
-    const width = container.clientWidth || 400;
-    const height = container.clientHeight || 340;
+    const width = container.clientWidth || 320;
+    const height = container.clientHeight || 220;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.01, 2000);
@@ -48,8 +59,8 @@ function ObjThreeViewer({ url }: { url: string }) {
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.6;
+    controls.autoRotate = autoSpin;
+    controls.autoRotateSpeed = 1.4;
 
     const loader = new OBJLoader();
     let mounted = true;
@@ -75,11 +86,12 @@ function ObjThreeViewer({ url }: { url: string }) {
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
         const fov = camera.fov * (Math.PI / 180);
         const dist = ((maxDim / 2) / Math.tan(fov / 2)) * 1.65;
-        camera.position.set(dist * 0.6, dist * 0.45, dist);
+        camera.position.set(dist * 0.65, dist * 0.48, dist);
         camera.lookAt(0, 0, 0);
         controls.update();
 
         scene.add(obj);
+        renderer.render(scene, camera);
         setStatus('ready');
       },
       undefined,
@@ -89,43 +101,54 @@ function ObjThreeViewer({ url }: { url: string }) {
     );
 
     let rafId = 0;
+    let needsRender = true;
+    const onControlChange = () => {
+      needsRender = true;
+    };
+    controls.addEventListener('change', onControlChange);
+
     const animate = () => {
-      controls.update();
-      renderer.render(scene, camera);
+      if (inView && (autoSpin || needsRender)) {
+        controls.update();
+        renderer.render(scene, camera);
+        needsRender = autoSpin;
+      }
       rafId = requestAnimationFrame(animate);
     };
     rafId = requestAnimationFrame(animate);
 
     const ro = new ResizeObserver(() => {
       if (!container) return;
-      const w = container.clientWidth || 400;
-      const h = container.clientHeight || 340;
+      const w = container.clientWidth || 320;
+      const h = container.clientHeight || 220;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      needsRender = true;
     });
     ro.observe(container);
 
     return () => {
       mounted = false;
+      controls.removeEventListener('change', onControlChange);
       ro.disconnect();
       cancelAnimationFrame(rafId);
       controls.dispose();
       renderer.dispose();
     };
-  }, [url]);
+  }, [url, autoSpin, inView]);
 
   return (
     <div className="relative h-full w-full">
       <div ref={mountRef} className="h-full w-full" />
       {status === 'loading' && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs opacity-60">
-          Loading OBJ geometry...
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[10px] opacity-55">
+          Loading OBJ...
         </div>
       )}
       {status === 'error' && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs text-red-400">
-          Unable to load OBJ mesh
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[10px] text-red-400">
+          Unable to load OBJ
         </div>
       )}
     </div>
@@ -155,14 +178,39 @@ export function computeCadBoardLayout(
 
   filtered.forEach((m, idx) => {
     if (layoutMode === 'manual') {
-      spanMap.set(m.id, manualSpans[m.id] || 'compact');
+      const custom = manualSpans[m.id];
+      spanMap.set(m.id, custom || (idx === 0 ? 'hero' : 'compact'));
       return;
     }
-    let wide = false;
-    if (total <= 2) wide = true;
-    else if (total > 4 && (total - 4) % 4 === 2 && idx >= total - 2) wide = true;
-    else if (total > 4 && (total - 4) % 4 === 3 && idx === total - 1) wide = true;
-    spanMap.set(m.id, wide ? 'wide' : 'compact');
+
+    // Auto 12-col packing:
+    // - 1 item: hero (6x2 or full)
+    // - 2 items: hero (6x2) + wide (6x2 -> or 2x hero)
+    // - 10 items: #1 hero (6x2), #2..#5 compact (3x1) x4, #6 & #7 wide (6x1) x2, #8 & #9 compact (3x1) x2, #10 wide (6x1)
+    if (total === 1) {
+      spanMap.set(m.id, 'hero');
+    } else if (total === 2) {
+      spanMap.set(m.id, 'hero');
+    } else if (idx === 0) {
+      spanMap.set(m.id, 'hero');
+    } else if (total === 8 && idx >= 5) {
+      spanMap.set(m.id, idx === 7 ? 'wide' : 'compact');
+    } else if (total === 10) {
+      if (idx <= 4) spanMap.set(m.id, 'compact');
+      else if (idx === 5 || idx === 6) spanMap.set(m.id, 'wide');
+      else if (idx === 7 || idx === 8) spanMap.set(m.id, 'compact');
+      else spanMap.set(m.id, 'wide');
+    } else if (idx <= 4) {
+      spanMap.set(m.id, 'compact');
+    } else if ((total - 5) % 4 === 2 && idx >= total - 2) {
+      spanMap.set(m.id, 'wide');
+    } else if ((total - 5) % 4 === 3 && idx === total - 1) {
+      spanMap.set(m.id, 'wide');
+    } else if ((total - 5) % 4 === 1 && idx === total - 1) {
+      spanMap.set(m.id, 'wide');
+    } else {
+      spanMap.set(m.id, 'compact');
+    }
   });
 
   return { orderedModels: filtered, spanMap };
@@ -182,52 +230,21 @@ export function CadLabSection({
   manualSpans = {},
 }: CadLabSectionProps) {
   const [filter, setFilter] = useState<FormatFilter>('all');
-  const [activeId, setActiveId] = useState<string>(() => models[0]?.id || '');
-  const [expanded, setExpanded] = useState(false);
+  const [modalModel, setModalModel] = useState<ModelItem | null>(null);
 
   useEffect(() => {
-    if (models[0]?.id) {
-      setActiveId((cur) => (models.some((m) => m.id === cur) ? cur : models[0].id));
-    }
-  }, [models]);
-
-  useEffect(() => {
-    if (layoutMode === 'manual' && models[0]?.id) {
-      setActiveId(models[0].id);
-    }
-  }, [layoutMode, models[0]?.id]);
-
-  useEffect(() => {
-    if (!expanded) return;
+    if (!modalModel) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false);
+      if (e.key === 'Escape') setModalModel(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [expanded]);
+  }, [modalModel]);
 
   if (!models || !models.length) return null;
 
   const filtered =
     filter === 'all' ? models : models.filter((m) => normalizeFormat(m) === filter);
-
-  const activeIndex = Math.max(
-    0,
-    filtered.findIndex((m) => m.id === activeId)
-  );
-  const active = filtered[activeIndex] || filtered[0] || models[0];
-  const srcUrl = sanitizeUrl(active.fileUrl || active.url || '');
-  const activeFmt = normalizeFormat(active);
-  const isObj = activeFmt === 'OBJ';
-
-  const prev = () => {
-    const nextIdx = (activeIndex - 1 + filtered.length) % filtered.length;
-    setActiveId(filtered[nextIdx].id);
-  };
-  const next = () => {
-    const nextIdx = (activeIndex + 1) % filtered.length;
-    setActiveId(filtered[nextIdx].id);
-  };
 
   const { orderedModels, spanMap } = computeCadBoardLayout(
     filtered,
@@ -260,7 +277,7 @@ export function CadLabSection({
             className="mt-2 font-display text-3xl sm:text-5xl font-bold"
           />
           <p className="mt-2 text-sm opacity-75 max-w-xl">
-            {copy.hint} · Click any specimen tile on the mat to load it live into the 3D stage.
+            {copy.hint} directly inside any model block, or expand any part into fullscreen inspection.
           </p>
         </div>
 
@@ -322,183 +339,83 @@ export function CadLabSection({
         >
           <span className="inline-flex items-center gap-2">
             <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
-            CUTTING MAT // 3D CAD SPECIMENS
+            CUTTING MAT // LIVE 3D CAD MODELS
           </span>
           <span>
             DISPLAYING {filtered.length} {filtered.length === 1 ? 'MODEL' : 'MODELS'} · GLB / GLTF / OBJ
           </span>
         </div>
 
-        {/* Dense Multi-Ratio Cutting-Mat Grid (Mobile 2-col -> Tablet 4-col -> Desktop/TV 12-col) */}
-        <div className="grid grid-cols-2 auto-rows-[160px] gap-2.5 grid-flow-dense sm:grid-cols-4 sm:auto-rows-[185px] sm:gap-3 lg:grid-cols-12 lg:auto-rows-[215px] 2xl:auto-rows-[235px]">
-          {/* Lead 6×2 Interactive 3D Viewport Block */}
-          <SpotlightCard
-            cursorLabel="ORBIT"
-            className="col-span-2 row-span-2 sm:col-span-4 sm:row-span-2 lg:col-span-6 lg:row-span-2 p-2.5 sm:p-3"
-          >
-            <div
-              className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-lg border p-3 sm:p-4"
-              style={{
-                borderColor: 'var(--border)',
-                backgroundColor: 'rgba(0, 0, 0, 0.22)',
-              }}
-            >
-              {/* Top Spec Strip */}
-              <div className="relative z-10 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="rounded-md bg-black/75 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--accent)' }}
-                  >
-                    CAD-{String(activeIndex + 1).padStart(2, '0')}
-                  </span>
-                  <span className="rounded-full bg-black/75 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white/85">
-                    {activeFmt}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={prev}
-                    aria-label="Previous model"
-                    className="flex h-7 w-7 items-center justify-center rounded-full border bg-black/60 opacity-80 hover:opacity-100"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={next}
-                    aria-label="Next model"
-                    className="flex h-7 w-7 items-center justify-center rounded-full border bg-black/60 opacity-80 hover:opacity-100"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setExpanded(true)}
-                    aria-label="Expand 3D viewer"
-                    className="inline-flex h-7 items-center gap-1 rounded-full border bg-black/60 px-2.5 font-mono text-[10px] uppercase opacity-85 hover:opacity-100"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                    <span className="hidden sm:inline">Expand</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Live 3D Stage */}
-              <div className="relative my-1 flex-1 min-h-0 w-full overflow-hidden">
-                {srcUrl ? (
-                  isObj ? (
-                    <ObjThreeViewer key={srcUrl} url={srcUrl} />
-                  ) : (
-                    // @ts-ignore web component
-                    <model-viewer
-                      key={srcUrl}
-                      src={srcUrl}
-                      alt={active.title}
-                      auto-rotate
-                      camera-controls
-                      shadow-intensity="1"
-                      exposure="1.05"
-                      style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
-                    />
-                  )
-                ) : (
-                  <div className="flex h-full items-center justify-center font-mono text-xs opacity-50">
-                    No 3D file URL attached
-                  </div>
-                )}
-              </div>
-
-              {/* Bottom Title Overlay */}
-              <div className="relative z-10 flex items-end justify-between gap-3 pt-1">
-                <div className="min-w-0">
-                  <div className="font-mono text-[10px] uppercase tracking-widest opacity-65">
-                    LIVE 3D STAGE · DRAG TO ORBIT
-                  </div>
-                  <h3 className="font-display text-lg sm:text-xl font-bold truncate">
-                    {active.title}
-                  </h3>
-                  {active.description && (
-                    <p className="mt-0.5 line-clamp-1 text-xs opacity-70">
-                      {active.description}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </SpotlightCard>
-
-          {/* CAD Specimen Cards Grid */}
+        {/* Dense Multi-Ratio 3D Grid (Every single model renders visibly inside its block) */}
+        <div className="grid grid-cols-2 auto-rows-[190px] gap-2.5 grid-flow-dense sm:grid-cols-4 sm:auto-rows-[205px] sm:gap-3 lg:grid-cols-12 lg:auto-rows-[225px] 2xl:auto-rows-[245px]">
           {orderedModels.map((m, idx) => {
-            const isSel = m.id === active.id;
+            const role = spanMap.get(m.id) || 'compact';
             const fmt = normalizeFormat(m);
-            const wide = spanMap.get(m.id) === 'wide';
+            const srcUrl = sanitizeUrl(m.fileUrl || m.url || '');
+            const isObj = fmt === 'OBJ';
             const cadCode = `CAD-${String(idx + 1).padStart(2, '0')}`;
 
-            const spanClass = wide
-              ? 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-1 lg:col-span-6 lg:row-span-1'
-              : 'col-span-1 row-span-1 sm:col-span-2 sm:row-span-1 lg:col-span-3 lg:row-span-1';
+            const spanClass =
+              role === 'tall'
+                ? 'col-span-1 row-span-2 sm:col-span-2 sm:row-span-2 lg:col-span-3 lg:row-span-2'
+                : role === 'hero'
+                ? 'col-span-2 row-span-2 sm:col-span-4 sm:row-span-2 lg:col-span-6 lg:row-span-2'
+                : role === 'wide'
+                ? 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-1 lg:col-span-6 lg:row-span-1'
+                : 'col-span-1 row-span-1 sm:col-span-2 sm:row-span-1 lg:col-span-3 lg:row-span-1';
 
-            if (wide) {
+            // Wide horizontal split block (3D viewport left + specs right)
+            if (role === 'wide') {
               return (
                 <SpotlightCard
                   key={m.id}
-                  onClick={() => setActiveId(m.id)}
-                  cursorLabel="INSPECT"
-                  className={`group cursor-pointer p-2.5 transition-all duration-300 hover:-translate-y-0.5 ${spanClass}`}
+                  cursorLabel="ORBIT"
+                  className={`group p-2 transition-all duration-300 hover:border-[var(--accent)] ${spanClass}`}
                 >
                   <div
-                    className="relative grid h-full grid-cols-[74px_1fr] sm:grid-cols-[165px_1fr] gap-2.5 sm:gap-3 rounded-lg border p-2 sm:p-2.5 transition-colors overflow-hidden"
+                    className="grid h-full grid-cols-[125px_1fr] sm:grid-cols-[210px_1fr] gap-2.5 sm:gap-3 rounded-lg border p-2 transition-colors overflow-hidden"
                     style={{
-                      borderColor: isSel ? 'var(--accent)' : 'var(--border)',
-                      backgroundColor: isSel ? 'var(--surface-alt)' : 'rgba(0, 0, 0, 0.14)',
+                      borderColor: 'var(--border)',
+                      backgroundColor: 'rgba(0, 0, 0, 0.2)',
                     }}
                   >
-                    {/* Blueprint Specimen Preview Box */}
                     <div
-                      className="relative flex h-full items-center justify-center overflow-hidden rounded-md border"
+                      className="relative h-full overflow-hidden rounded-md border"
                       style={{
                         borderColor: 'var(--border)',
                         backgroundColor: 'rgba(0, 0, 0, 0.25)',
-                        backgroundImage: `
-                          linear-gradient(to right, var(--mat-minor) 1px, transparent 1px),
-                          linear-gradient(to bottom, var(--mat-minor) 1px, transparent 1px)
-                        `,
-                        backgroundSize: '14px 14px',
                       }}
                     >
-                      {fmt === 'OBJ' ? (
-                        <Cpu
-                          className="h-6 w-6 sm:h-8 sm:w-8 transition-transform duration-300 group-hover:scale-110"
-                          style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                        />
-                      ) : fmt === 'GLTF' ? (
-                        <Layers
-                          className="h-6 w-6 sm:h-8 sm:w-8 transition-transform duration-300 group-hover:scale-110"
-                          style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                        />
+                      {srcUrl ? (
+                        isObj ? (
+                          <ObjThreeViewer key={srcUrl} url={srcUrl} autoSpin={false} />
+                        ) : (
+                          // @ts-ignore web component
+                          <model-viewer
+                            key={srcUrl}
+                            src={srcUrl}
+                            alt={m.title}
+                            loading="lazy"
+                            interaction-prompt="none"
+                            camera-controls
+                            environment-image="neutral"
+                            shadow-intensity="0.8"
+                            exposure="1.1"
+                            style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
+                          />
+                        )
                       ) : (
-                        <Box
-                          className="h-6 w-6 sm:h-8 sm:w-8 transition-transform duration-300 group-hover:scale-110"
-                          style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                        />
+                        <div className="flex h-full items-center justify-center font-mono text-[10px] opacity-50">
+                          No 3D URL
+                        </div>
                       )}
-                      <span
-                        className="absolute bottom-1.5 left-1.5 font-mono text-[8px] sm:text-[9px] uppercase tracking-wider opacity-75"
-                        style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                      >
-                        {fmt}
-                      </span>
                     </div>
 
-                    {/* Metadata Column */}
                     <div className="flex flex-col justify-between min-w-0 py-0.5">
                       <div className="min-w-0">
                         <div className="flex items-center justify-between gap-2 font-mono text-[9px] sm:text-[10px] uppercase tracking-widest">
                           <span style={{ color: 'var(--accent)' }}>{cadCode}</span>
-                          <span className="opacity-65 whitespace-nowrap">{isSel ? '● ACTIVE' : fmt}</span>
+                          <span className="opacity-65">{fmt}</span>
                         </div>
                         <h4 className="mt-1 sm:mt-1.5 font-display text-sm sm:text-lg font-bold leading-snug line-clamp-2">
                           {m.title}
@@ -507,17 +424,24 @@ export function CadLabSection({
                           className="hidden sm:block mt-1 line-clamp-2 text-xs leading-relaxed"
                           style={{ color: 'var(--ink-muted)' }}
                         >
-                          {m.description || '3D CAD assembly ready for interactive orbit.'}
+                          {m.description || `${fmt} 3D CAD assembly ready for interactive orbit.`}
                         </p>
                       </div>
 
                       <div
-                        className="mt-1 sm:mt-2 flex items-center justify-between gap-2 border-t pt-1 sm:pt-1.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-wider opacity-80 whitespace-nowrap"
+                        className="mt-1 sm:mt-2 flex items-center justify-between gap-2 border-t pt-1 sm:pt-1.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-wider"
                         style={{ borderColor: 'var(--border)' }}
                       >
-                        <span className="hidden sm:inline">{isSel ? 'Viewing on Stage' : 'Load to Stage'}</span>
-                        <span className="sm:hidden">{isSel ? 'Active Stage' : 'Load Model'}</span>
-                        <span style={{ color: 'var(--accent)' }}>Inspect ↗</span>
+                        <span className="opacity-60">Drag to Orbit</span>
+                        <button
+                          type="button"
+                          onClick={() => setModalModel(m)}
+                          className="inline-flex items-center gap-1 hover:underline"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          <span>Expand</span>
+                          <Maximize2 className="h-3 w-3" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -525,88 +449,90 @@ export function CadLabSection({
               );
             }
 
-            // Compact 3×1 Cutting-Mat Specimen Card
+            // Full card with direct embedded 3D model (Hero 6×2, Tall 3×2, Compact 3×1)
             return (
               <SpotlightCard
                 key={m.id}
-                onClick={() => setActiveId(m.id)}
-                cursorLabel="INSPECT"
-                className={`group relative cursor-pointer p-1.5 transition-all duration-300 hover:-translate-y-0.5 ${spanClass}`}
+                cursorLabel="ORBIT"
+                className={`group relative p-1.5 transition-all duration-300 hover:border-[var(--accent)] ${spanClass}`}
               >
                 <div
-                  className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-lg border p-3 transition-colors"
+                  className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-lg border p-2.5 sm:p-3"
                   style={{
-                    borderColor: isSel ? 'var(--accent)' : 'var(--border)',
-                    backgroundColor: isSel ? 'var(--surface-alt)' : 'rgba(0, 0, 0, 0.16)',
-                    backgroundImage: `
-                      linear-gradient(to right, var(--mat-minor) 1px, transparent 1px),
-                      linear-gradient(to bottom, var(--mat-minor) 1px, transparent 1px)
-                    `,
-                    backgroundSize: '18px 18px',
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'rgba(0, 0, 0, 0.2)',
                   }}
                 >
-                  {/* Cutting-Mat Corner Ticks */}
-                  <div className="pointer-events-none absolute inset-2">
-                    <span
-                      className="absolute left-0 top-0 h-2 w-2 border-l border-t opacity-45"
-                      style={{ borderColor: 'var(--accent)' }}
-                    />
-                    <span
-                      className="absolute right-0 top-0 h-2 w-2 border-r border-t opacity-45"
-                      style={{ borderColor: 'var(--accent)' }}
-                    />
+                  {/* Top Strip */}
+                  <div className="relative z-10 flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="rounded-md bg-black/75 px-1.5 sm:px-2 py-0.5 font-mono text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {cadCode}
+                      </span>
+                      <span className="rounded-full bg-black/70 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-white/80">
+                        {fmt}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalModel(m)}
+                      aria-label={`Expand ${m.title}`}
+                      className="inline-flex h-6 items-center gap-1 rounded-full border bg-black/60 px-2 font-mono text-[9px] uppercase opacity-75 hover:opacity-100 hover:text-[var(--accent)]"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <Maximize2 className="h-2.5 w-2.5" />
+                      {role === 'hero' && <span className="hidden sm:inline">Expand</span>}
+                    </button>
                   </div>
 
-                  {/* Top Strip: Specimen Index + Format Badge */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="rounded-md bg-black/70 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--accent)' }}
-                    >
-                      {cadCode}
-                    </span>
-                    <span
-                      className="rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider"
-                      style={{
-                        borderColor: isSel ? 'var(--accent)' : 'var(--border)',
-                        color: isSel ? 'var(--accent)' : 'var(--ink-muted)',
-                      }}
-                    >
-                      {isSel ? '● LIVE' : fmt}
-                    </span>
-                  </div>
-
-                  {/* Centered Blueprint Icon */}
-                  <div className="flex items-center justify-center py-2">
-                    {fmt === 'OBJ' ? (
-                      <Cpu
-                        className="h-7 w-7 transition-transform duration-300 group-hover:scale-110"
-                        style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                      />
-                    ) : fmt === 'GLTF' ? (
-                      <Layers
-                        className="h-7 w-7 transition-transform duration-300 group-hover:scale-110"
-                        style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                      />
+                  {/* Direct 3D Model Viewport */}
+                  <div className="relative my-1 flex-1 min-h-0 w-full overflow-hidden">
+                    {srcUrl ? (
+                      isObj ? (
+                        <ObjThreeViewer key={srcUrl} url={srcUrl} autoSpin={role === 'hero'} />
+                      ) : (
+                        // @ts-ignore web component
+                        <model-viewer
+                          key={srcUrl}
+                          src={srcUrl}
+                          alt={m.title}
+                          loading="lazy"
+                          interaction-prompt="none"
+                          auto-rotate={role === 'hero' ? true : undefined}
+                          camera-controls
+                          environment-image="neutral"
+                          shadow-intensity="0.8"
+                          exposure="1.1"
+                          style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
+                        />
+                      )
                     ) : (
-                      <Box
-                        className="h-7 w-7 transition-transform duration-300 group-hover:scale-110"
-                        style={{ color: isSel ? 'var(--accent)' : 'var(--ink-muted)' }}
-                      />
+                      <div className="flex h-full items-center justify-center font-mono text-[10px] opacity-50">
+                        No 3D URL
+                      </div>
                     )}
                   </div>
 
-                  {/* Bottom Metadata */}
-                  <div>
-                    <h4 className="font-display text-sm sm:text-base font-bold leading-tight line-clamp-1">
-                      {m.title}
-                    </h4>
-                    <p
-                      className="mt-0.5 font-mono text-[10px] truncate opacity-65"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      {m.description || `${fmt} Assembly`}
-                    </p>
+                  {/* Bottom Title */}
+                  <div className="relative z-10 flex items-end justify-between gap-2 pt-0.5">
+                    <div className="min-w-0">
+                      <h3
+                        className={`font-display font-bold leading-tight truncate ${
+                          role === 'hero' ? 'text-base sm:text-xl' : 'text-xs sm:text-sm'
+                        }`}
+                      >
+                        {m.title}
+                      </h3>
+                      {role === 'hero' && m.description && (
+                        <p className="mt-0.5 line-clamp-1 text-xs opacity-70">
+                          {m.description}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </SpotlightCard>
@@ -616,55 +542,64 @@ export function CadLabSection({
       </div>
 
       {/* Expanded Fullscreen Modal Viewer */}
-      {expanded &&
+      {modalModel &&
         createPortal(
           <div
             className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 p-4"
-            onClick={() => setExpanded(false)}
+            onClick={() => setModalModel(null)}
           >
-            <div
-              className="relative h-[82vh] w-full max-w-5xl rounded-2xl border p-6 flex flex-col"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--accent)' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--accent)' }}>
-                    {activeFmt} ASSEMBLY // CAD-{String(activeIndex + 1).padStart(2, '0')}
-                  </span>
-                  <h3 className="font-display text-xl font-bold">{active.title}</h3>
-                </div>
-                <button
-                  onClick={() => setExpanded(false)}
-                  aria-label="Close expanded viewer"
-                  className="rounded-full border p-2"
-                  style={{ borderColor: 'var(--border)' }}
+            {(() => {
+              const fmt = normalizeFormat(modalModel);
+              const url = sanitizeUrl(modalModel.fileUrl || modalModel.url || '');
+              const idx = Math.max(0, orderedModels.findIndex((x) => x.id === modalModel.id));
+              return (
+                <div
+                  className="relative h-[82vh] w-full max-w-5xl rounded-2xl border p-6 flex flex-col"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--accent)' }}
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex-1 mt-3 rounded-xl overflow-hidden">
-                {srcUrl ? (
-                  isObj ? (
-                    <ObjThreeViewer key={`modal-${srcUrl}`} url={srcUrl} />
-                  ) : (
-                    // @ts-ignore web component
-                    <model-viewer
-                      key={`modal-${srcUrl}`}
-                      src={srcUrl}
-                      alt={active.title}
-                      auto-rotate
-                      camera-controls
-                      style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
-                    />
-                  )
-                ) : (
-                  <div className="flex h-full items-center justify-center font-mono text-xs opacity-60">
-                    No 3D source configured
+                  <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
+                    <div>
+                      <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--accent)' }}>
+                        {fmt} ASSEMBLY // CAD-{String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <h3 className="font-display text-xl font-bold">{modalModel.title}</h3>
+                    </div>
+                    <button
+                      onClick={() => setModalModel(null)}
+                      aria-label="Close expanded viewer"
+                      className="rounded-full border p-2"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                )}
-              </div>
-            </div>
+                  <div className="flex-1 mt-3 rounded-xl overflow-hidden">
+                    {url ? (
+                      fmt === 'OBJ' ? (
+                        <ObjThreeViewer key={`modal-${url}`} url={url} autoSpin />
+                      ) : (
+                        // @ts-ignore web component
+                        <model-viewer
+                          key={`modal-${url}`}
+                          src={url}
+                          alt={modalModel.title}
+                          auto-rotate
+                          camera-controls
+                          environment-image="neutral"
+                          exposure="1.1"
+                          style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
+                        />
+                      )
+                    ) : (
+                      <div className="flex h-full items-center justify-center font-mono text-xs opacity-60">
+                        No 3D source configured
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>,
           document.body
         )}
