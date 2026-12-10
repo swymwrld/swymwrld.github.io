@@ -10,6 +10,41 @@ interface PhysicsSkillsProps {
   copy?: SiteCopy['skills'];
 }
 
+function computeTrayHeight(arenaW: number, skillCount: number): number {
+  if (typeof window === 'undefined') return 440;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isPortrait = vh > vw;
+
+  // Compact rotated landscape (e.g. 844x390 phone)
+  if (!isPortrait && vh < 520) {
+    return 330;
+  }
+  // Vertical / mobile portrait: enlarge box vertically so pills have generous breathing room
+  if (arenaW < 520 || isPortrait) {
+    const extraRows = Math.max(0, Math.ceil((skillCount - 14) / 2));
+    return Math.max(480, Math.min(640, 480 + extraRows * 26));
+  }
+  if (arenaW < 820) return 460;
+  return 440;
+}
+
+function getPillSize(label: string, arenaW: number): { w: number; h: number; compact: boolean } {
+  const compact = arenaW < 520;
+  if (compact) {
+    return {
+      w: Math.max(66, Math.min(Math.max(120, arenaW - 28), Math.round(label.length * 6.8 + 24))),
+      h: 30,
+      compact: true,
+    };
+  }
+  return {
+    w: Math.max(92, Math.min(210, Math.round(label.length * 9.6 + 38))),
+    h: 38,
+    compact: false,
+  };
+}
+
 export function PhysicsSkills({
   skills,
   copy = DEFAULT_SITE_COPY.skills,
@@ -20,36 +55,57 @@ export function PhysicsSkills({
   const domRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [zeroG, setZeroG] = useState(false);
   const [resetTick, setResetTick] = useState(0);
+  const [arenaBox, setArenaBox] = useState<{ w: number; h: number }>({ w: 800, h: 440 });
 
-  const lastWidthRef = useRef<number>(0);
+  const lastSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
-  // Rebuild Matter.js container walls automatically when device rotates or tab resizes
+  // Adapt box height & rebuild Matter.js walls automatically on mobile vertical, rotation, or resize
   useEffect(() => {
     const el = arenaRef.current;
     if (!el) return;
-    lastWidthRef.current = el.clientWidth;
-    let t = 0;
-    const ro = new ResizeObserver((entries) => {
-      const nextW = Math.round(entries[0]?.contentRect.width || 0);
-      if (nextW > 0 && Math.abs(nextW - lastWidthRef.current) > 36) {
-        lastWidthRef.current = nextW;
-        window.clearTimeout(t);
-        t = window.setTimeout(() => setResetTick((tick) => tick + 1), 160);
+
+    const syncSize = () => {
+      const nextW = Math.round(el.clientWidth || 320);
+      const nextH = computeTrayHeight(nextW, skills.length);
+      if (
+        Math.abs(nextW - lastSizeRef.current.w) > 24 ||
+        Math.abs(nextH - lastSizeRef.current.h) > 24
+      ) {
+        lastSizeRef.current = { w: nextW, h: nextH };
+        setArenaBox({ w: nextW, h: nextH });
+        setResetTick((tick) => tick + 1);
       }
+    };
+
+    syncSize();
+    let timer = 0;
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(syncSize, 120);
     });
     ro.observe(el);
-    return () => {
-      window.clearTimeout(t);
-      ro.disconnect();
+
+    const onOrient = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(syncSize, 140);
     };
-  }, []);
+    window.addEventListener('orientationchange', onOrient);
+    window.addEventListener('resize', onOrient, { passive: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      ro.disconnect();
+      window.removeEventListener('orientationchange', onOrient);
+      window.removeEventListener('resize', onOrient);
+    };
+  }, [skills.length]);
 
   useEffect(() => {
     const container = arenaRef.current;
     if (!container || !skills.length) return;
 
-    const width = container.clientWidth || 800;
-    const height = container.clientHeight || 400;
+    const width = container.clientWidth || arenaBox.w || 320;
+    const height = arenaBox.h || container.clientHeight || 440;
 
     const engine = Matter.Engine.create();
     engine.gravity.y = zeroG ? 0 : 0.85;
@@ -57,34 +113,44 @@ export function PhysicsSkills({
 
     const wallThick = 60;
     const walls = [
-      Matter.Bodies.rectangle(width / 2, height + wallThick / 2, width + 100, wallThick, { isStatic: true }),
-      Matter.Bodies.rectangle(width / 2, -wallThick / 2, width + 100, wallThick, { isStatic: true }),
-      Matter.Bodies.rectangle(-wallThick / 2, height / 2, wallThick, height + 100, { isStatic: true }),
-      Matter.Bodies.rectangle(width + wallThick / 2, height / 2, wallThick, height + 100, { isStatic: true }),
+      Matter.Bodies.rectangle(width / 2, height + wallThick / 2, width + 120, wallThick, { isStatic: true }),
+      Matter.Bodies.rectangle(width / 2, -wallThick / 2, width + 120, wallThick, { isStatic: true }),
+      Matter.Bodies.rectangle(-wallThick / 2, height / 2, wallThick, height + 120, { isStatic: true }),
+      Matter.Bodies.rectangle(width + wallThick / 2, height / 2, wallThick, height + 120, { isStatic: true }),
     ];
 
-    const skillBodies = skills.map((label, idx) => {
-      const pillW = Math.max(92, Math.min(210, label.length * 9.8 + 38));
-      const pillH = 38;
-      const cols = Math.max(2, Math.floor(width / 170));
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = 90 + col * ((width - 180) / Math.max(1, cols - 1)) + (Math.random() - 0.5) * 20;
-      const y = 36 + row * 46 + Math.random() * 12;
+    // Row-wrap initial placement cleanly inside current tray dimensions so pills never spawn overlapping
+    const padX = 14;
+    const gapX = width < 520 ? 8 : 12;
+    const gapY = width < 520 ? 10 : 12;
+    let curX = padX;
+    let curY = 26;
 
-      const body = Matter.Bodies.rectangle(
-        Math.max(pillW / 2 + 12, Math.min(width - pillW / 2 - 12, x)),
-        Math.min(height - 46, y),
-        pillW,
-        pillH,
-        {
-          restitution: 0.62,
-          friction: 0.16,
-          frictionAir: 0.015,
-          chamfer: { radius: 19 },
-          angle: (Math.random() - 0.5) * 0.25,
-        }
+    const skillBodies = skills.map((label) => {
+      const { w: pillW, h: pillH } = getPillSize(label, width);
+      if (curX + pillW > width - padX && curX > padX) {
+        curX = padX;
+        curY += pillH + gapY;
+      }
+
+      const cx = Math.max(
+        pillW / 2 + 8,
+        Math.min(width - pillW / 2 - 8, curX + pillW / 2 + (Math.random() - 0.5) * 4)
       );
+      const cy = Math.max(
+        pillH / 2 + 8,
+        Math.min(height - pillH / 2 - 12, curY + pillH / 2 + (Math.random() - 0.5) * 4)
+      );
+
+      curX += pillW + gapX;
+
+      const body = Matter.Bodies.rectangle(cx, cy, pillW, pillH, {
+        restitution: 0.6,
+        friction: 0.16,
+        frictionAir: 0.016,
+        chamfer: { radius: pillH / 2 },
+        angle: (Math.random() - 0.5) * 0.18,
+      });
 
       return { body, w: pillW, h: pillH, label };
     });
@@ -120,7 +186,7 @@ export function PhysicsSkills({
       Matter.World.clear(engine.world, false);
       Matter.Engine.clear(engine);
     };
-  }, [skills, resetTick]);
+  }, [skills, resetTick, arenaBox.w, arenaBox.h]);
 
   useEffect(() => {
     if (engineRef.current) {
@@ -139,8 +205,8 @@ export function PhysicsSkills({
   const pulseBurst = () => {
     bodiesRef.current.forEach(({ body }) => {
       Matter.Body.applyForce(body, body.position, {
-        x: (Math.random() - 0.5) * 0.08,
-        y: -0.06 - Math.random() * 0.05,
+        x: (Math.random() - 0.5) * 0.06,
+        y: -0.055 - Math.random() * 0.045,
       });
     });
   };
@@ -196,11 +262,15 @@ export function PhysicsSkills({
       <div
         ref={arenaRef}
         data-cursor="DRAG"
-        className="relative h-[320px] sm:h-[400px] lg:h-[440px] w-full overflow-hidden rounded-2xl border select-none touch-none"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="relative w-full overflow-hidden rounded-2xl border select-none touch-none transition-[height] duration-300"
+        style={{
+          height: arenaBox.h,
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--border)',
+        }}
       >
         {skills.map((skill, idx) => {
-          const w = Math.max(92, Math.min(210, skill.length * 9.8 + 38));
+          const { w, h, compact } = getPillSize(skill, arenaBox.w);
           const isEditTool = /premiere|capcut|alight|photoshop|video|visual/i.test(skill);
           return (
             <div
@@ -210,12 +280,14 @@ export function PhysicsSkills({
               }}
               style={{
                 width: w,
-                height: 38,
+                height: h,
                 backgroundColor: isEditTool ? 'var(--accent)' : 'var(--surface-alt)',
                 color: isEditTool ? 'var(--accent-text)' : 'var(--ink)',
                 borderColor: isEditTool ? 'var(--accent)' : 'var(--border)',
               }}
-              className="pointer-events-none absolute left-0 top-0 flex items-center justify-center rounded-full border px-3 font-mono text-xs font-semibold shadow-sm will-change-transform"
+              className={`pointer-events-none absolute left-0 top-0 flex items-center justify-center rounded-full border font-mono font-semibold shadow-sm will-change-transform whitespace-nowrap ${
+                compact ? 'px-2 text-[10px]' : 'px-3 text-xs'
+              }`}
             >
               {skill}
             </div>
