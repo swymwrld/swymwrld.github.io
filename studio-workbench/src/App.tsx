@@ -10,7 +10,9 @@ import {
 import { useViewportMetrics } from './lib/viewport';
 import {
   LIVE_VISITOR_CHANNEL,
+  OWNER_EXCLUDE_EVENT,
   buildVisitorSnapshot,
+  isOwnerDeviceExcluded,
   recordVisitToHistory,
 } from './lib/visitorTracker';
 import {
@@ -58,6 +60,7 @@ export function App() {
   const [adminOpen, setAdminOpen] = useState(() => window.location.hash === '#admin');
   const [activeVideo, setActiveVideo] = useState<VideoItem | null>(null);
   const [transitionMsg, setTransitionMsg] = useState('');
+  const [ownerExcluded, setOwnerExcluded] = useState(() => isOwnerDeviceExcluded());
   const lenisRef = useRef<Lenis | null>(null);
   const visitorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
@@ -100,9 +103,15 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Track live visitors & device ratios when viewing the public portfolio
   useEffect(() => {
-    if (adminOpen) {
+    const syncExclude = () => setOwnerExcluded(isOwnerDeviceExcluded());
+    window.addEventListener(OWNER_EXCLUDE_EVENT, syncExclude);
+    return () => window.removeEventListener(OWNER_EXCLUDE_EVENT, syncExclude);
+  }, []);
+
+  // Track live visitors & device ratios when viewing the public portfolio (skips owner/admin devices)
+  useEffect(() => {
+    if (adminOpen || ownerExcluded) {
       if (visitorChannelRef.current) {
         supabase.removeChannel(visitorChannelRef.current);
         visitorChannelRef.current = null;
@@ -133,14 +142,14 @@ export function App() {
       supabase.removeChannel(channel);
       visitorChannelRef.current = null;
     };
-  }, [adminOpen]);
+  }, [adminOpen, ownerExcluded]);
 
   // Immediately push updated device dimensions/orientation on rotate or tab resize
   useEffect(() => {
-    if (!adminOpen && visitorChannelRef.current) {
+    if (!adminOpen && !ownerExcluded && visitorChannelRef.current) {
       visitorChannelRef.current.track(buildVisitorSnapshot()).catch(() => {});
     }
-  }, [adminOpen, viewport.width, viewport.height, viewport.orientation]);
+  }, [adminOpen, ownerExcluded, viewport.width, viewport.height, viewport.orientation]);
 
   useEffect(() => {
     const lenis = new Lenis({

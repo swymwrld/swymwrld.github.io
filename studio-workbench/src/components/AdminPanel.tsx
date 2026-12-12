@@ -34,6 +34,8 @@ import type { MatMode } from './CuttingMatBackground';
 import { AdminCopyTab } from './AdminCopyTab';
 import { AdminVisitorsTab } from './AdminVisitorsTab';
 import { AdminBoardPreview } from './AdminBoardPreview';
+import { CommaListInput } from './CommaListInput';
+import { ensureOwnerDeviceExcludedOnAuth } from '../lib/visitorTracker';
 import { useDragReorder } from '../lib/useDragReorder';
 
 interface AdminPanelProps {
@@ -115,12 +117,16 @@ export function AdminPanel({
   useEffect(() => {
     clearLegacyLocalAuthTokens();
     supabase.auth.getSession().then(({ data }) => {
-      setUserEmail(data.session?.user?.email || null);
+      const em = data.session?.user?.email || null;
+      if (em) ensureOwnerDeviceExcludedOnAuth();
+      setUserEmail(em);
       setAuthChecking(false);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserEmail(session?.user?.email || null);
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      const em = session?.user?.email || null;
+      if (em) ensureOwnerDeviceExcludedOnAuth(event === 'SIGNED_IN');
+      setUserEmail(em);
     });
     return () => {
       sub.subscription.unsubscribe();
@@ -190,6 +196,7 @@ export function AdminPanel({
       );
     } else {
       clearAuthGuard();
+      ensureOwnerDeviceExcludedOnAuth(true);
       setLockSeconds(0);
       setPassword('');
       setUserEmail(data.user?.email || 'Admin');
@@ -1278,16 +1285,14 @@ export function AdminPanel({
                               <label className="block font-mono text-[10px] uppercase tracking-widest opacity-50 mb-1">
                                 Tools (comma-separated)
                               </label>
-                              <input
-                                value={(p.tools || []).join(', ')}
-                                onChange={(e) => {
+                              <CommaListInput
+                                value={p.tools || []}
+                                onChange={(tools) => {
                                   const next = [...content.projects];
-                                  next[i] = {
-                                    ...p,
-                                    tools: e.target.value.split(',').map((t) => t.trim()).filter(Boolean),
-                                  };
+                                  next[i] = { ...p, tools };
                                   onUpdateContent({ ...content, projects: next });
                                 }}
+                                placeholder="ROS2, Python, Fusion 360"
                                 className={`${lineInputClass} font-mono text-xs`}
                                 style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
                               />
@@ -1329,15 +1334,17 @@ export function AdminPanel({
                   Separate each skill/tool with a comma. Video tools auto-highlight in your accent color.
                 </p>
               </div>
-              <textarea
+              <CommaListInput
+                multiline
                 rows={6}
-                value={content.skills.join(', ')}
-                onChange={(e) =>
+                value={content.skills}
+                onChange={(skills) =>
                   onUpdateContent({
                     ...content,
-                    skills: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                    skills,
                   })
                 }
+                placeholder="CapCut, Premiere Pro, After Effects, Alight Motion, Fusion 360"
                 className={`${lineInputClass} font-mono text-sm leading-relaxed`}
                 style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
               />

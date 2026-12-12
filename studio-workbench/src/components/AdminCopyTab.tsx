@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { DEFAULT_SITE_COPY, mergeSiteCopy } from '../data/defaultCopy';
 import type { PortfolioContent, ServiceCardItem, SiteCopy } from '../types/portfolio';
+import { CommaListInput } from './CommaListInput';
 
 interface AdminCopyTabProps {
   content: PortfolioContent;
@@ -321,18 +322,18 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
                 onChange={(v) => patchCopy('hero', { scrollPromptSuffix: v })}
               />
             </div>
-            <EditorialField
-              label="Bottom Tool Strip (comma-separated)"
-              value={copy.hero.toolStrip.join(', ')}
-              onChange={(v) =>
-                patchCopy('hero', {
-                  toolStrip: v
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
+            <div className="space-y-1">
+              <label className="block font-mono text-[10px] uppercase tracking-widest opacity-55">
+                Bottom Tool Strip (comma-separated)
+              </label>
+              <CommaListInput
+                value={copy.hero.toolStrip}
+                onChange={(toolStrip) => patchCopy('hero', { toolStrip })}
+                placeholder="CapCut, Premiere Pro, After Effects"
+                className={`${flatInputClass} rounded-none`}
+                style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+              />
+            </div>
           </section>
         )}
 
@@ -520,21 +521,22 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
                     multiline
                     rows={2}
                   />
-                  <EditorialField
-                    label="Tools (comma-separated)"
-                    value={card.tools.join(', ')}
-                    onChange={(v) => {
-                      const next = [...copy.services.cards];
-                      next[i] = {
-                        ...card,
-                        tools: v
-                          .split(',')
-                          .map((t) => t.trim())
-                          .filter(Boolean),
-                      };
-                      patchCopy('services', { cards: next });
-                    }}
-                  />
+                  <div className="space-y-1">
+                    <label className="block font-mono text-[10px] uppercase tracking-widest opacity-55">
+                      Tools (comma-separated)
+                    </label>
+                    <CommaListInput
+                      value={card.tools}
+                      onChange={(tools) => {
+                        const next = [...copy.services.cards];
+                        next[i] = { ...card, tools };
+                        patchCopy('services', { cards: next });
+                      }}
+                      placeholder="CapCut, Premiere Pro, Alight Motion"
+                      className={`${flatInputClass} rounded-none`}
+                      style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -731,18 +733,18 @@ export function AdminCopyTab({ content, onUpdateContent }: AdminCopyTabProps) {
             <h4 className="font-mono text-xs uppercase tracking-widest" style={{ color: 'var(--accent)' }}>
               07 · Contact Footer &amp; Scrolling Ticker
             </h4>
-            <EditorialField
-              label="Ticker Ribbon Words (comma-separated)"
-              value={copy.footer.marqueeWords.join(', ')}
-              onChange={(v) =>
-                patchCopy('footer', {
-                  marqueeWords: v
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
+            <div className="space-y-1">
+              <label className="block font-mono text-[10px] uppercase tracking-widest opacity-55">
+                Ticker Ribbon Words (comma-separated)
+              </label>
+              <CommaListInput
+                value={copy.footer.marqueeWords}
+                onChange={(marqueeWords) => patchCopy('footer', { marqueeWords })}
+                placeholder="Video Editing, Motion Graphics, Robotics"
+                className={`${flatInputClass} rounded-none`}
+                style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+              />
+            </div>
             <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
               <EditorialField
                 label="Footer Eyebrow"

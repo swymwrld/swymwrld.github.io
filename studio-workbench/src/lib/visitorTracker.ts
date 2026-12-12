@@ -18,6 +18,44 @@ export interface VisitorSnapshot {
 }
 
 export const LIVE_VISITOR_CHANNEL = 'portfolio-live-visitors';
+const OWNER_EXCLUDE_KEY = 'swayam-owner-device-excluded';
+export const OWNER_EXCLUDE_EVENT = 'swayam-owner-exclude-change';
+
+export function isOwnerDeviceExcluded(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(OWNER_EXCLUDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setOwnerDeviceExcluded(excluded: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(OWNER_EXCLUDE_KEY, excluded ? '1' : '0');
+    if (excluded) {
+      localStorage.removeItem('swayam-local-visits');
+      sessionStorage.removeItem('swayam-visitor-logged');
+    }
+    window.dispatchEvent(new CustomEvent(OWNER_EXCLUDE_EVENT, { detail: excluded }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** Automatically excludes a browser/device once Admin logs in there, unless manually toggled to '0' for testing */
+export function ensureOwnerDeviceExcludedOnAuth(force = false): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = localStorage.getItem(OWNER_EXCLUDE_KEY);
+    if (force || current === null) {
+      setOwnerDeviceExcluded(true);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function detectOS(ua: string): string {
   if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
@@ -90,21 +128,13 @@ export function buildVisitorSnapshot(): VisitorSnapshot {
 }
 
 export async function recordVisitToHistory(snap: VisitorSnapshot): Promise<void> {
+  if (isOwnerDeviceExcluded()) return;
+
   const sessionLoggedKey = 'swayam-visitor-logged';
   if (sessionStorage.getItem(sessionLoggedKey)) return;
   sessionStorage.setItem(sessionLoggedKey, '1');
 
-  // Always record locally as instant preview log in same browser
-  try {
-    const raw = localStorage.getItem('swayam-local-visits');
-    const prev: VisitorSnapshot[] = raw ? JSON.parse(raw) : [];
-    const next = [snap, ...prev].slice(0, 40);
-    localStorage.setItem('swayam-local-visits', JSON.stringify(next));
-  } catch {
-    // ignore storage limits
-  }
-
-  // Persist to Supabase visitor_logs table if configured
+  // Persist to Supabase visitor_logs table across all visitors & devices
   try {
     await supabase.from('visitor_logs').insert({
       session_id: snap.sessionId,
