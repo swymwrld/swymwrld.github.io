@@ -379,6 +379,12 @@ export const LIVE_PORTFOLIO_SNAPSHOT = {
       "title": "B.E. Robotics and Artificial Intelligence"
     },
     {
+      "id": "t4",
+      "meta": "Maker’s Asylum, Goa · Oct – Nov 2026",
+      "text": "Two months turning raw sheets, resin, and CAD models into working builds — FDM/SLA prints, laser cuts, and DIY hardware kits built for real hands. Mentored STEAM bootcamp builders on the workshop floor, kept the machines humming, and shot/cut courses and flagship event films.",
+      "title": "Jr. Creative Technologist"
+    },
+    {
       "id": "t2",
       "meta": "CHIAC ASI · Feb 2026 – May 2026",
       "text": "Explored transformer architectures, efficient attention, AI automation, experimentation, and technical prototyping.",

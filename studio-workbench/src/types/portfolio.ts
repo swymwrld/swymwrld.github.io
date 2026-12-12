@@ -180,6 +180,7 @@ export interface PortfolioContent {
   videoLayoutSpans?: Record<string, VideoBlockSpan>;
   cadLayoutSpans?: Record<string, CadBlockSpan>;
   videoBoardOrder?: string[];
+  mergedMigrations?: string[];
   sectionVisibility?: Record<string, boolean>;
   navVisibility?: Record<string, boolean>;
   awwwardsTheme?: string;

@@ -25,6 +25,8 @@ export function getDefaultContent(): PortfolioContent {
   return JSON.parse(JSON.stringify(LIVE_PORTFOLIO_SNAPSHOT)) as PortfolioContent;
 }
 
+const MAKERS_ASYLUM_MIGRATION = 'makers-asylum-goa-v2';
+
 export async function fetchLivePortfolio(): Promise<PortfolioContent> {
   const fallback = getDefaultContent();
   try {
@@ -35,10 +37,40 @@ export async function fetchLivePortfolio(): Promise<PortfolioContent> {
       .single();
 
     if (error || !data?.content) return fallback;
-    return {
+    const merged: PortfolioContent = {
       ...fallback,
       ...(data.content as Partial<PortfolioContent>),
     };
+
+    // One-time seed/fill of Maker's Asylum, Goa creative write-up for existing DB snapshots until saved in Admin
+    const migrations = merged.mergedMigrations || [];
+    const seedEntry = fallback.timeline.find((item) => item.id === 't4');
+    if (!migrations.includes(MAKERS_ASYLUM_MIGRATION) && seedEntry) {
+      const list = [...(merged.timeline || [])];
+      const existingIdx = list.findIndex(
+        (item) => item.id === 't4' || /maker/i.test(`${item.meta} ${item.title}`)
+      );
+      if (existingIdx >= 0) {
+        const existing = list[existingIdx];
+        list[existingIdx] = {
+          ...existing,
+          meta: existing.meta?.toLowerCase().includes('goa')
+            ? existing.meta.trim()
+            : seedEntry.meta,
+          text: existing.text?.trim() ? existing.text : seedEntry.text,
+        };
+      } else {
+        const chiacIdx = list.findIndex((item) => item.id === 't2');
+        if (chiacIdx >= 0) {
+          list.splice(chiacIdx, 0, seedEntry);
+        } else {
+          list.push(seedEntry);
+        }
+      }
+      merged.timeline = list;
+    }
+
+    return merged;
   } catch {
     return fallback;
   }
@@ -49,9 +81,12 @@ export async function saveLivePortfolio(content: PortfolioContent) {
   if (!sessionRes.session) {
     throw new Error('Authentication required. Please sign in again.');
   }
+  const migrations = Array.from(
+    new Set([...(content.mergedMigrations || []), MAKERS_ASYLUM_MIGRATION])
+  );
   const { error } = await supabase
     .from('portfolio_data')
-    .upsert({ id: 1, content });
+    .upsert({ id: 1, content: { ...content, mergedMigrations: migrations } });
   if (error) throw error;
 }
 
