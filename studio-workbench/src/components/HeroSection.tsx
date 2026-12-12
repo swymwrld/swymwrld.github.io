@@ -4,7 +4,7 @@ import type { ProfileData, SiteCopy, VideoItem } from '../types/portfolio';
 import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { SplitText } from './reactbits/SplitText';
 import { Magnet } from './reactbits/Magnet';
-import { parseYTId } from './VideoStudioSection';
+import { getYouTubeThumbUrl, parseYTId } from './VideoStudioSection';
 
 interface HeroSectionProps {
   profile: ProfileData;
@@ -32,7 +32,7 @@ export function HeroSection({
   const ytId = featuredCut ? parseYTId(featuredCut.url) : '';
   const thumb =
     sanitizeUrl(featuredCut?.thumbnail) ||
-    (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
+    (ytId ? getYouTubeThumbUrl(ytId, true) : '');
 
   return (
     <section
@@ -143,6 +143,12 @@ export function HeroSection({
                   <img
                     src={thumb}
                     alt={featuredCut.title}
+                    onError={(e) => {
+                      if (ytId && !e.currentTarget.dataset.fb) {
+                        e.currentTarget.dataset.fb = '1';
+                        e.currentTarget.src = getYouTubeThumbUrl(ytId, false);
+                      }
+                    }}
                     className="h-full w-full object-cover opacity-90 transition-transform duration-500 group-hover:scale-105"
                   />
                 )}

@@ -225,6 +225,7 @@ export function App() {
         onOpenMenu={() => setMenuOpen(true)}
         navVisibility={content.navVisibility}
         sectionVisibility={vis}
+        duckAudio={Boolean(activeVideo)}
         onNavigateSection={handleNavigate}
         headerCopy={siteCopy.header}
       />

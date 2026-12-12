@@ -24,9 +24,12 @@ interface FloatingHeaderProps {
   onOpenMenu: () => void;
   navVisibility?: Record<string, boolean>;
   sectionVisibility?: Record<string, boolean>;
+  duckAudio?: boolean;
   onNavigateSection: (id: string, label: string) => void;
   headerCopy?: SiteCopy['header'];
 }
+
+const TARGET_AMBIENT_VOLUME = 0.35;
 
 export function FloatingHeader({
   brandLogoUrl,
@@ -40,22 +43,102 @@ export function FloatingHeader({
   onOpenMenu,
   navVisibility = {},
   sectionVisibility = {},
+  duckAudio = false,
   onNavigateSection,
   headerCopy = DEFAULT_SITE_COPY.header,
 }: FloatingHeaderProps) {
   const [styleOpen, setStyleOpen] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const fadeRafRef = useRef<number | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  const stopFade = () => {
+    if (fadeRafRef.current !== null) {
+      cancelAnimationFrame(fadeRafRef.current);
+      fadeRafRef.current = null;
+    }
+  };
+
+  const fadeAudioTo = (
+    audio: HTMLAudioElement,
+    targetVol: number,
+    durationMs: number,
+    onDone?: () => void
+  ) => {
+    stopFade();
+    const startVol = audio.volume;
+    const delta = targetVol - startVol;
+    if (Math.abs(delta) < 0.005 || durationMs <= 0) {
+      audio.volume = Math.max(0, Math.min(1, targetVol));
+      onDone?.();
+      return;
+    }
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 2);
+      audio.volume = Math.max(0, Math.min(1, startVol + delta * eased));
+      if (t < 1) {
+        fadeRafRef.current = requestAnimationFrame(step);
+      } else {
+        fadeRafRef.current = null;
+        onDone?.();
+      }
+    };
+    fadeRafRef.current = requestAnimationFrame(step);
+  };
 
   useEffect(() => {
     return () => {
+      stopFade();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
       }
     };
   }, []);
+
+  // Coordinate ambient music fade-out when a video opens and fade-in when closed
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (!audioOn) {
+      if (!audio.paused) {
+        fadeAudioTo(audio, 0, 220, () => {
+          audio.pause();
+        });
+      } else {
+        stopFade();
+      }
+      return;
+    }
+
+    if (duckAudio) {
+      if (!audio.paused) {
+        fadeAudioTo(audio, 0, 550, () => {
+          audio.pause();
+        });
+      }
+      return;
+    }
+
+    // Video closed while user still has background music enabled -> smooth fade back in
+    if (audio.paused) {
+      audio.volume = 0;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          fadeAudioTo(audio, TARGET_AMBIENT_VOLUME, 750);
+        }).catch(() => {});
+      } else {
+        fadeAudioTo(audio, TARGET_AMBIENT_VOLUME, 750);
+      }
+    } else {
+      fadeAudioTo(audio, TARGET_AMBIENT_VOLUME, 750);
+    }
+  }, [audioOn, duckAudio]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -73,7 +156,7 @@ export function FloatingHeader({
         if (!audioRef.current) {
           const audio = new Audio('/audio/ambient.mp3');
           audio.loop = true;
-          audio.volume = 0.35;
+          audio.volume = 0;
           audio.preload = 'auto';
           audio.addEventListener('ended', () => {
             audio.currentTime = 0;
@@ -81,21 +164,22 @@ export function FloatingHeader({
           });
           audioRef.current = audio;
         }
-        audioRef.current.loop = true;
-        const playPromise = audioRef.current.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            setAudioOn(false);
-          });
+        const audio = audioRef.current;
+        audio.loop = true;
+        if (!duckAudio) {
+          audio.volume = 0;
+          const playPromise = audio.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              setAudioOn(false);
+            });
+          }
         }
         setAudioOn(true);
       } catch {
         setAudioOn(false);
       }
     } else {
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
       setAudioOn(false);
     }
   };
@@ -272,10 +356,17 @@ export function FloatingHeader({
 
           <button
             onClick={toggleSound}
-            title={audioOn ? 'Mute Studio Sound' : 'Play Studio Sound'}
+            title={
+              audioOn
+                ? duckAudio
+                  ? 'Paused while video plays (resumes on close)'
+                  : 'Mute Studio Sound'
+                : 'Play Studio Sound'
+            }
             aria-label="Toggle sound"
+            data-audio-state={audioOn ? (duckAudio ? 'ducked' : 'playing') : 'muted'}
             className={`inline-flex h-8 items-center gap-[3px] rounded-full border px-3 transition-colors ${
-              audioOn ? 'eq-playing' : ''
+              audioOn && !duckAudio ? 'eq-playing' : ''
             }`}
             style={{
               borderColor: audioOn ? 'var(--accent)' : 'var(--border)',

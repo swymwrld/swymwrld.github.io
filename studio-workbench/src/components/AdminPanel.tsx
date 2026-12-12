@@ -672,7 +672,7 @@ export function AdminPanel({
                           <div className="grid gap-4 sm:grid-cols-3">
                             <div className="sm:col-span-2">
                               <label className="block font-mono text-[10px] uppercase tracking-widest opacity-50 mb-1">
-                                YouTube / Shorts URL
+                                YouTube / Shorts / Instagram Reel URL
                               </label>
                               <input
                                 value={v.url}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Play, Scissors, Smartphone, Monitor, X } from 'lucide-react';
 import type { SiteCopy, VideoBlockSpan, VideoItem } from '../types/portfolio';
@@ -16,11 +16,51 @@ export function parseYTId(url?: string): string {
   return m ? m[1] : '';
 }
 
+export interface InstagramEmbedInfo {
+  kind: 'reel' | 'p' | 'tv';
+  code: string;
+  embedUrl: string;
+  canonicalUrl: string;
+}
+
+export function parseInstagramEmbed(url?: string): InstagramEmbedInfo | null {
+  if (!url) return null;
+  const match = String(url).match(
+    /instagram\.com\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i
+  );
+  if (!match) return null;
+  const lower = String(url).toLowerCase();
+  const kind: 'reel' | 'p' | 'tv' = lower.includes('/tv/')
+    ? 'tv'
+    : lower.includes('/p/')
+    ? 'p'
+    : 'reel';
+  const code = match[1];
+  return {
+    kind,
+    code,
+    embedUrl: `https://www.instagram.com/${kind}/${code}/embed/?cr=1&v=14`,
+    canonicalUrl: `https://www.instagram.com/${kind}/${code}/`,
+  };
+}
+
+export function getYouTubeThumbUrl(ytId: string, highRes = true): string {
+  return `https://img.youtube.com/vi/${ytId}/${highRes ? 'maxresdefault' : 'hqdefault'}.jpg`;
+}
+
 export function isVerticalVideo(v: VideoItem): boolean {
   if (v.aspectRatio === 'vertical') return true;
   if (v.aspectRatio === 'horizontal') return false;
   const u = String(urlLower(v)).toLowerCase();
-  if (u.includes('/shorts/') || u.includes('/reel/') || u.includes('tiktok.com')) return true;
+  if (
+    u.includes('/shorts/') ||
+    u.includes('/reel/') ||
+    u.includes('/reels/') ||
+    u.includes('instagram.com/') ||
+    u.includes('tiktok.com')
+  ) {
+    return true;
+  }
   const t = String(v.type || '').toLowerCase();
   return t.includes('short') || t.includes('reel') || t.includes('vertical');
 }
@@ -375,10 +415,11 @@ export function VideoStudioSection({
             const video = entry.video;
             const role = entry.role;
             const ytId = parseYTId(video.url);
+            const igInfo = parseInstagramEmbed(video.url);
             const vert = isVerticalVideo(video);
             const thumb =
               sanitizeUrl(video.thumbnail) ||
-              (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : '');
+              (ytId ? getYouTubeThumbUrl(ytId, true) : '');
             const cutCode = `CUT-${String(entry.cutNumber).padStart(2, '0')}`;
 
             const spanClass =
@@ -409,11 +450,17 @@ export function VideoStudioSection({
                           src={thumb}
                           alt={video.title}
                           loading="lazy"
+                          onError={(e) => {
+                            if (ytId && !e.currentTarget.dataset.fb) {
+                              e.currentTarget.dataset.fb = '1';
+                              e.currentTarget.src = getYouTubeThumbUrl(ytId, false);
+                            }
+                          }}
                           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       ) : (
-                        <div className="flex h-full items-center justify-center font-mono text-xs opacity-50">
-                          Preview Unavailable
+                        <div className="flex h-full items-center justify-center bg-gradient-to-br from-neutral-900 to-black font-mono text-[10px] uppercase tracking-wider opacity-70">
+                          {igInfo ? 'Instagram Reel' : 'Preview Unavailable'}
                         </div>
                       )}
                       <div className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/10">
@@ -477,11 +524,17 @@ export function VideoStudioSection({
                       src={thumb}
                       alt={video.title}
                       loading="lazy"
+                      onError={(e) => {
+                        if (ytId && !e.currentTarget.dataset.fb) {
+                          e.currentTarget.dataset.fb = '1';
+                          e.currentTarget.src = getYouTubeThumbUrl(ytId, false);
+                        }
+                      }}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="flex h-full items-center justify-center font-mono text-xs opacity-50">
-                      Preview Unavailable
+                    <div className="flex h-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-neutral-900 to-black px-3 text-center font-mono text-[10px] uppercase tracking-widest opacity-70">
+                      <span>{igInfo ? 'Instagram Reel' : 'Preview Unavailable'}</span>
                     </div>
                   )}
 
@@ -558,79 +611,271 @@ export function VideoStudioSection({
       {/* Video Player Modal via Portal */}
       {activeVideo &&
         createPortal(
-          <div
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 p-4"
-            onClick={() => onSelectVideo(null)}
-          >
-            {(() => {
-              const vert = isVerticalVideo(activeVideo);
-              const ytId = parseYTId(activeVideo.url);
-              return (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className={`relative rounded-2xl border overflow-hidden shadow-2xl ${
-                    vert ? 'w-[min(410px,92vw)]' : 'w-[min(900px,94vw)]'
-                  }`}
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--accent)' }}
-                >
-                  <div
-                    className="flex items-center justify-between px-5 py-3.5 border-b"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <div className="truncate pr-4">
-                      <span
-                        className="font-mono text-[10px] uppercase tracking-widest"
-                        style={{ color: 'var(--accent)' }}
-                      >
-                        {vert ? '9:16 VERTICAL REEL' : '16:9 WIDESCREEN CUT'}
-                      </span>
-                      <h3 className="font-display text-base font-bold truncate">
-                        {activeVideo.title}
-                      </h3>
-                    </div>
-                    <button
-                      onClick={() => onSelectVideo(null)}
-                      aria-label="Close video player"
-                      className="rounded-full border p-1.5 opacity-80 hover:opacity-100"
-                      style={{ borderColor: 'var(--border)' }}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div
-                    className={`w-full bg-black mx-auto ${
-                      vert ? 'aspect-[9/16] max-h-[78vh]' : 'aspect-video'
-                    }`}
-                  >
-                    {ytId ? (
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`}
-                        title={activeVideo.title}
-                        allow="autoplay; encrypted-media; fullscreen"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allowFullScreen
-                        className="h-full w-full border-0"
-                      />
-                    ) : sanitizeUrl(activeVideo.fileUrl || activeVideo.url) ? (
-                      <video
-                        src={sanitizeUrl(activeVideo.fileUrl || activeVideo.url)}
-                        controls
-                        autoPlay
-                        className="h-full w-full"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center font-mono text-xs opacity-60">
-                        No video source configured
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>,
+          <VideoPlayerModal
+            key={activeVideo.id}
+            video={activeVideo}
+            onClose={() => onSelectVideo(null)}
+          />,
           document.body
         )}
     </section>
+  );
+}
+
+function VideoPlayerModal({ video, onClose }: { video: VideoItem; onClose: () => void }) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fadeRafRef = useRef<number | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
+  const hasFadedInRef = useRef(false);
+
+  const vert = isVerticalVideo(video);
+  const ytId = parseYTId(video.url);
+  const igEmbed = !ytId ? parseInstagramEmbed(video.url) : null;
+  const directUrl = !ytId && !igEmbed ? sanitizeUrl(video.fileUrl || video.url) : '';
+
+  const cancelFade = () => {
+    if (fadeRafRef.current !== null) {
+      cancelAnimationFrame(fadeRafRef.current);
+      fadeRafRef.current = null;
+    }
+  };
+
+  const sendYtCommand = (func: string, args: unknown[] = []) => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        '*'
+      );
+    } catch {
+      // ignore cross-origin postMessage readiness errors
+    }
+  };
+
+  const forceYouTubeHdQuality = () => {
+    sendYtCommand('setPlaybackQualityRange', ['hd1080', 'highres']);
+    sendYtCommand('setPlaybackQuality', ['hd1080']);
+  };
+
+  const fadeInYouTubeAudio = () => {
+    if (hasFadedInRef.current) return;
+    hasFadedInRef.current = true;
+    cancelFade();
+    const duration = 750;
+    const start = performance.now();
+    sendYtCommand('setVolume', [0]);
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 2);
+      sendYtCommand('setVolume', [Math.round(eased * 100)]);
+      if (t < 1) {
+        fadeRafRef.current = requestAnimationFrame(tick);
+      } else {
+        fadeRafRef.current = null;
+      }
+    };
+    fadeRafRef.current = requestAnimationFrame(tick);
+  };
+
+  const fadeInHtmlVideoAudio = (el: HTMLVideoElement) => {
+    if (hasFadedInRef.current) return;
+    hasFadedInRef.current = true;
+    cancelFade();
+    el.volume = 0;
+    const duration = 750;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 2);
+      el.volume = Math.max(0, Math.min(1, eased));
+      if (t < 1) {
+        fadeRafRef.current = requestAnimationFrame(tick);
+      } else {
+        fadeRafRef.current = null;
+      }
+    };
+    fadeRafRef.current = requestAnimationFrame(tick);
+  };
+
+  useEffect(() => {
+    if (!ytId) return;
+    const onMessage = (event: MessageEvent) => {
+      if (
+        event.origin !== 'https://www.youtube-nocookie.com' &&
+        event.origin !== 'https://www.youtube.com'
+      ) {
+        return;
+      }
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (!data || typeof data !== 'object') return;
+        if (data.event === 'onReady') {
+          forceYouTubeHdQuality();
+          fadeInYouTubeAudio();
+        } else if (data.event === 'infoDelivery' && data.info) {
+          const st = data.info.playerState;
+          if (st === 1 || st === 3) {
+            forceYouTubeHdQuality();
+            fadeInYouTubeAudio();
+          }
+        }
+      } catch {
+        // ignore non-JSON messages
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      cancelFade();
+    };
+  }, [ytId]);
+
+  useEffect(() => {
+    return () => {
+      cancelFade();
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleYouTubeLoad = () => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+        '*'
+      );
+    } catch {
+      // ignore
+    }
+    sendYtCommand('setVolume', [0]);
+    forceYouTubeHdQuality();
+
+    // Safety fallback so video sound is never left muted if player postMessage lags
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+    }
+    fallbackTimerRef.current = window.setTimeout(() => {
+      fallbackTimerRef.current = null;
+      if (!hasFadedInRef.current) {
+        forceYouTubeHdQuality();
+        fadeInYouTubeAudio();
+      }
+    }, 650);
+  };
+
+  const ytOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : '';
+
+  return (
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`relative rounded-2xl border overflow-hidden shadow-2xl ${
+          vert ? 'w-[min(420px,92vw,calc(78vh*9/16))]' : 'w-[min(1120px,94vw,calc(80vh*16/9))]'
+        }`}
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--accent)' }}
+      >
+        <div
+          className="flex items-center justify-between px-5 py-3.5 border-b"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="truncate pr-4">
+            <span
+              className="font-mono text-[10px] uppercase tracking-widest"
+              style={{ color: 'var(--accent)' }}
+            >
+              {igEmbed
+                ? 'INSTAGRAM REEL · VIDEO ONLY'
+                : vert
+                ? '9:16 VERTICAL REEL · 1080P+'
+                : '16:9 WIDESCREEN CUT · 1080P+'}
+            </span>
+            <h3 className="font-display text-base font-bold truncate">{video.title}</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {igEmbed && (
+              <a
+                href={igEmbed.canonicalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-wider opacity-75 hover:opacity-100"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                Open ↗
+              </a>
+            )}
+            <button
+              onClick={onClose}
+              aria-label="Close video player"
+              className="rounded-full border p-1.5 opacity-80 hover:opacity-100"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`w-full bg-black mx-auto overflow-hidden relative ${
+            vert ? 'aspect-[9/16]' : 'aspect-video'
+          }`}
+        >
+          {ytId ? (
+            <iframe
+              ref={iframeRef}
+              onLoad={handleYouTubeLoad}
+              src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&vq=hd1080&hd=1${ytOrigin}`}
+              title={video.title}
+              allow="autoplay; encrypted-media; fullscreen"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+              className="h-full w-full border-0"
+            />
+          ) : igEmbed ? (
+            /* Crop out Instagram's 54px top header bar + bottom/side engagement details */
+            <div className="relative h-full w-full overflow-hidden bg-black">
+              <iframe
+                src={igEmbed.embedUrl}
+                title={video.title}
+                scrolling="no"
+                allow="autoplay; encrypted-media; fullscreen"
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="absolute border-0 bg-black"
+                style={{
+                  top: '-55px',
+                  left: '-2px',
+                  width: 'calc(100% + 4px)',
+                  height: 'calc(100% + 260px)',
+                }}
+              />
+            </div>
+          ) : directUrl ? (
+            <video
+              ref={videoRef}
+              src={directUrl}
+              controls
+              autoPlay
+              playsInline
+              onLoadedMetadata={(e) => {
+                if (!hasFadedInRef.current) e.currentTarget.volume = 0;
+              }}
+              onPlay={(e) => fadeInHtmlVideoAudio(e.currentTarget)}
+              className="h-full w-full"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center font-mono text-xs opacity-60">
+              No video source configured
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
