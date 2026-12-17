@@ -154,7 +154,7 @@ export function FloatingHeader({
     if (!audioOn) {
       try {
         if (!audioRef.current) {
-          const audio = new Audio('/audio/ambient.mp3');
+          const audio = new Audio('/audio/ambient.mp3?v=2');
           audio.loop = true;
           audio.volume = 0;
           audio.preload = 'auto';
