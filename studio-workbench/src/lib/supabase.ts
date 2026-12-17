@@ -26,6 +26,7 @@ export function getDefaultContent(): PortfolioContent {
 }
 
 const MAKERS_ASYLUM_MIGRATION = 'makers-asylum-goa-v2';
+const ROOTNOTE_PROJECT_MIGRATION = 'rootnote-project-2026';
 
 export async function fetchLivePortfolio(): Promise<PortfolioContent> {
   const fallback = getDefaultContent();
@@ -70,6 +71,18 @@ export async function fetchLivePortfolio(): Promise<PortfolioContent> {
       merged.timeline = list;
     }
 
+    // One-time seed of Rootnote hardware project for existing DB snapshots until saved in Admin
+    const rootnoteSeed = fallback.projects.find((p) => p.id === 'rootnote-plant-synth');
+    if (!migrations.includes(ROOTNOTE_PROJECT_MIGRATION) && rootnoteSeed) {
+      const projList = [...(merged.projects || [])];
+      const hasRootnote = projList.some(
+        (p) => p.id === 'rootnote-plant-synth' || /rootnote/i.test(p.title)
+      );
+      if (!hasRootnote) {
+        merged.projects = [rootnoteSeed, ...projList];
+      }
+    }
+
     return merged;
   } catch {
     return fallback;
@@ -82,7 +95,11 @@ export async function saveLivePortfolio(content: PortfolioContent) {
     throw new Error('Authentication required. Please sign in again.');
   }
   const migrations = Array.from(
-    new Set([...(content.mergedMigrations || []), MAKERS_ASYLUM_MIGRATION])
+    new Set([
+      ...(content.mergedMigrations || []),
+      MAKERS_ASYLUM_MIGRATION,
+      ROOTNOTE_PROJECT_MIGRATION,
+    ])
   );
   const { error } = await supabase
     .from('portfolio_data')

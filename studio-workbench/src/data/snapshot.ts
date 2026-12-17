@@ -272,6 +272,24 @@ export const LIVE_PORTFOLIO_SNAPSHOT = {
   },
   "projects": [
     {
+      "id": "rootnote-plant-synth",
+      "url": "https://github.com/swymwrld/Rootnote",
+      "title": "Rootnote",
+      "tools": [
+        "ESP32",
+        "Embedded C++",
+        "Web Audio API",
+        "WebSockets",
+        "OLED"
+      ],
+      "status": "Built",
+      "category": "Hardware",
+      "featured": true,
+      "highlight": "ESP32 plant bio-signal synth + offline browser instrument",
+      "thumbnail": "",
+      "description": "Built a dual-core ESP32 bio-signal instrument that reads micro-volt plant shifts and AC conductance at 25 Hz, plots live waves and scannable QR codes on a 0.96\" OLED, and hosts a 13-voice Web Audio synthesizer over local Wi-Fi and USB Web Serial."
+    },
+    {
       "id": "autonomous-patrolling-robot",
       "url": "https://github.com/swymwrld/ros2-patrol-bot",
       "title": "Autonomous Patrolling Robot",
