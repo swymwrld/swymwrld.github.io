@@ -29,13 +29,14 @@ import {
   type HeadingFontOption,
   type ThemeDefinition,
 } from '../data/themes';
-import type { PortfolioContent } from '../types/portfolio';
+import type { PortfolioContent, VideoBlockSpan } from '../types/portfolio';
 import type { MatMode } from './CuttingMatBackground';
 import { AdminCopyTab } from './AdminCopyTab';
 import { AdminVisitorsTab } from './AdminVisitorsTab';
 import { AdminBoardPreview } from './AdminBoardPreview';
 import { CommaListInput } from './CommaListInput';
 import { ensureOwnerDeviceExcludedOnAuth } from '../lib/visitorTracker';
+import { VIDEO_BLOCK_SIZES, getVideoSpanMeta } from '../data/videoLayoutSizes';
 import { useDragReorder } from '../lib/useDragReorder';
 
 interface AdminPanelProps {
@@ -596,7 +597,10 @@ export function AdminPanel({
                             {v.title || 'Untitled Cut'}
                           </span>
                           <span className="hidden sm:inline font-mono text-[10px] uppercase opacity-50">
-                            {v.type} · {v.aspectRatio || 'auto'}
+                            {v.type} · {v.aspectRatio || 'auto'} ·{' '}
+                            {content.videoLayoutSpans?.[v.id]
+                              ? getVideoSpanMeta(content.videoLayoutSpans[v.id]).shortLabel
+                              : 'auto size'}
                           </span>
                         </button>
 
@@ -676,7 +680,7 @@ export function AdminPanel({
                             </div>
                           </div>
 
-                          <div className="grid gap-4 sm:grid-cols-3">
+                          <div className="grid gap-4 sm:grid-cols-4">
                             <div className="sm:col-span-2">
                               <label className="block font-mono text-[10px] uppercase tracking-widest opacity-50 mb-1">
                                 YouTube / Shorts / Instagram Reel URL
@@ -699,8 +703,9 @@ export function AdminPanel({
                               <select
                                 value={v.aspectRatio || 'auto'}
                                 onChange={(e) => {
+                                  const nextAspect = e.target.value as 'auto' | 'vertical' | 'horizontal';
                                   const next = [...content.videos];
-                                  next[i] = { ...v, aspectRatio: e.target.value as any };
+                                  next[i] = { ...v, aspectRatio: nextAspect };
                                   onUpdateContent({ ...content, videos: next });
                                 }}
                                 className={lineInputClass}
@@ -709,6 +714,34 @@ export function AdminPanel({
                                 <option value="auto">Auto Aspect</option>
                                 <option value="vertical">Vertical (9:16)</option>
                                 <option value="horizontal">Horizontal (16:9)</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase tracking-widest opacity-50 mb-1">
+                                Grid Width / Size
+                              </label>
+                              <select
+                                value={content.videoLayoutSpans?.[v.id] || ''}
+                                onChange={(e) => {
+                                  const val = e.target.value as VideoBlockSpan | '';
+                                  const nextSpans = { ...(content.videoLayoutSpans || {}) };
+                                  if (val) nextSpans[v.id] = val;
+                                  else delete nextSpans[v.id];
+                                  onUpdateContent({
+                                    ...content,
+                                    videoLayoutMode: 'manual',
+                                    videoLayoutSpans: nextSpans,
+                                  });
+                                }}
+                                className={lineInputClass}
+                                style={{ borderColor: 'var(--border)', color: 'var(--ink)', backgroundColor: 'var(--bg)' }}
+                              >
+                                <option value="">Default (3×1 / 3×2 by ratio)</option>
+                                {VIDEO_BLOCK_SIZES.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.label}
+                                  </option>
+                                ))}
                               </select>
                             </div>
                           </div>

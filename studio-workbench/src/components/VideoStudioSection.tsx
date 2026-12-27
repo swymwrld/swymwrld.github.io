@@ -7,6 +7,7 @@ import { DEFAULT_SITE_COPY } from '../data/defaultCopy';
 import { DecryptedText } from './reactbits/DecryptedText';
 import { SplitText } from './reactbits/SplitText';
 import { SpotlightCard } from './reactbits/SpotlightCard';
+import { getVideoSpanMeta } from '../data/videoLayoutSizes';
 
 export function parseYTId(url?: string): string {
   if (!url) return '';
@@ -117,7 +118,7 @@ export function computeVideoBoardLayout(
       if (!v) return;
       cutIdx += 1;
       const custom = manualSpans[v.id];
-      const role = custom || (isVerticalVideo(v) ? 'tall' : cutIdx === 1 ? 'hero' : 'compact');
+      const role = custom || (isVerticalVideo(v) ? 'tall' : 'compact');
       roleMap.set(v.id, role);
       orderedFiltered.push(v);
       items.push({ kind: 'video', video: v, role, cutNumber: cutIdx });
@@ -348,16 +349,11 @@ export function VideoStudioSection({
           {boardItems.map((entry) => {
             if (entry.kind === 'booking') {
               const bRole = entry.role;
-              const bSpanClass =
-                bRole === 'tall'
-                  ? 'col-span-1 row-span-2 sm:col-span-2 sm:row-span-2 lg:col-span-3 lg:row-span-2'
-                  : bRole === 'hero'
-                  ? 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-2 lg:col-span-6 lg:row-span-2'
-                  : bRole === 'compact'
-                  ? 'col-span-2 row-span-1 sm:col-span-2 sm:row-span-1 lg:col-span-3 lg:row-span-1'
-                  : 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-1 lg:col-span-6 lg:row-span-1';
-
-              const isWideRow = bRole === 'wide';
+              const bSpanMeta = getVideoSpanMeta(bRole);
+              const bSpanClass = bSpanMeta.userClass;
+              const isWideRow = bSpanMeta.isStrip;
+              const isLarge = bRole === 'hero' || bRole === 'feature9' || bRole === 'full';
+              const isCompactTile = bSpanMeta.rows === 1 && !bSpanMeta.isStrip;
               return (
                 <SpotlightCard
                   key={BOOKING_TILE_ID}
@@ -381,9 +377,9 @@ export function VideoStudioSection({
                       </span>
                       <h3
                         className={`font-display font-bold leading-snug ${
-                          bRole === 'hero'
+                          isLarge
                             ? 'text-xl sm:text-3xl'
-                            : bRole === 'compact'
+                            : isCompactTile
                             ? 'text-base sm:text-lg line-clamp-2'
                             : 'text-base sm:text-xl lg:text-2xl'
                         }`}
@@ -392,7 +388,7 @@ export function VideoStudioSection({
                       </h3>
                       <p
                         className={`${
-                          bRole === 'compact' ? 'hidden' : 'hidden sm:block'
+                          isCompactTile ? 'hidden' : 'hidden sm:block'
                         } text-xs max-w-md line-clamp-2`}
                         style={{ color: 'var(--ink-muted)' }}
                       >
@@ -414,6 +410,7 @@ export function VideoStudioSection({
 
             const video = entry.video;
             const role = entry.role;
+            const spanMeta = getVideoSpanMeta(role);
             const ytId = parseYTId(video.url);
             const igInfo = parseInstagramEmbed(video.url);
             const vert = isVerticalVideo(video);
@@ -422,17 +419,12 @@ export function VideoStudioSection({
               (ytId ? getYouTubeThumbUrl(ytId, true) : '');
             const cutCode = `CUT-${String(entry.cutNumber).padStart(2, '0')}`;
 
-            const spanClass =
-              role === 'tall'
-                ? 'col-span-1 row-span-2 sm:col-span-2 sm:row-span-2 lg:col-span-3 lg:row-span-2'
-                : role === 'hero'
-                ? 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-2 lg:col-span-6 lg:row-span-2'
-                : role === 'compact'
-                ? 'col-span-2 row-span-1 sm:col-span-2 sm:row-span-1 lg:col-span-3 lg:row-span-1'
-                : 'col-span-2 row-span-1 sm:col-span-4 sm:row-span-1 lg:col-span-6 lg:row-span-1';
+            const spanClass = spanMeta.userClass;
+            const isLarge = role === 'hero' || role === 'feature9' || role === 'full';
+            const isCompactTile = spanMeta.rows === 1 && !spanMeta.isStrip;
 
-            // Wide Strip Block (side-by-side 16:9 media + cutting-mat spec card)
-            if (role === 'wide') {
+            // Wide Strip Block (side-by-side media + cutting-mat spec card)
+            if (spanMeta.isStrip) {
               return (
                 <SpotlightCard
                   key={video.id}
@@ -497,7 +489,11 @@ export function VideoStudioSection({
                         style={{ borderColor: 'var(--border)' }}
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <Monitor className="h-3 w-3" /> <span className="hidden sm:inline">16:9 Widescreen</span><span className="sm:hidden">16:9</span>
+                          {vert ? <Smartphone className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}
+                          <span className="hidden sm:inline">
+                            {vert ? '9:16 Vertical' : '16:9 Widescreen'}
+                          </span>
+                          <span className="sm:hidden">{vert ? '9:16' : '16:9'}</span>
                         </span>
                         <span style={{ color: 'var(--accent)' }}>Watch ↗</span>
                       </div>
@@ -571,7 +567,7 @@ export function VideoStudioSection({
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div
                       className={`flex items-center justify-center rounded-full shadow-xl transition-transform duration-300 group-hover:scale-110 ${
-                        role === 'hero' ? 'h-14 w-14' : role === 'compact' ? 'h-10 w-10' : 'h-12 w-12'
+                        isLarge ? 'h-14 w-14' : isCompactTile ? 'h-10 w-10' : 'h-12 w-12'
                       }`}
                       style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
                     >
@@ -586,16 +582,16 @@ export function VideoStudioSection({
                     </div>
                     <h3
                       className={`mt-0.5 font-display font-bold leading-tight text-white ${
-                        role === 'hero'
+                        isLarge
                           ? 'text-xl sm:text-2xl'
-                          : role === 'compact'
+                          : isCompactTile
                           ? 'text-sm line-clamp-1'
                           : 'text-base sm:text-lg line-clamp-2'
                       }`}
                     >
                       {video.title}
                     </h3>
-                    {role === 'hero' && video.description && (
+                    {isLarge && video.description && (
                       <p className="mt-1 line-clamp-2 max-w-lg text-xs text-white/75">
                         {video.description}
                       </p>

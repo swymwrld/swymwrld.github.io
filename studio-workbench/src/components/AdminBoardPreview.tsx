@@ -22,6 +22,7 @@ import {
   parseYTId,
 } from './VideoStudioSection';
 import { computeCadBoardLayout, normalizeFormat } from './CadLabSection';
+import { VIDEO_BLOCK_SIZES, getVideoSpanMeta } from '../data/videoLayoutSizes';
 import { sanitizeUrl } from '../lib/security';
 import { useDragReorder } from '../lib/useDragReorder';
 
@@ -31,13 +32,16 @@ interface AdminBoardPreviewProps {
   onUpdateContent: (next: PortfolioContent) => void;
 }
 
-const SPAN_ORDER: VideoBlockSpan[] = ['hero', 'tall', 'compact', 'wide'];
-const SPAN_LABEL: Record<VideoBlockSpan, string> = {
+const CAD_SPAN_ORDER: CadBlockSpan[] = ['hero', 'tall', 'compact', 'wide'];
+const CAD_SPAN_LABEL: Record<CadBlockSpan, string> = {
   hero: '6×2 Hero',
   tall: '3×2 Tall',
   compact: '3×1 Small',
   wide: '6×1 Wide',
 };
+
+const ONE_ROW_SIZES = VIDEO_BLOCK_SIZES.filter((s) => s.group === '1-row');
+const TWO_ROW_SIZES = VIDEO_BLOCK_SIZES.filter((s) => s.group === '2-row');
 
 function moveItem<T>(arr: T[], fromIdx: number, toIdx: number): T[] {
   if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || toIdx >= arr.length) return arr;
@@ -122,9 +126,7 @@ export function AdminBoardPreview({
     }
   });
 
-  const cycleVideoSpan = (e: React.MouseEvent, id: string, current: VideoBlockSpan) => {
-    e.stopPropagation();
-    const nextSpan = SPAN_ORDER[(SPAN_ORDER.indexOf(current) + 1) % SPAN_ORDER.length];
+  const setVideoSpan = (id: string, nextSpan: VideoBlockSpan) => {
     onUpdateContent({
       ...content,
       videoLayoutMode: 'manual',
@@ -132,9 +134,30 @@ export function AdminBoardPreview({
     });
   };
 
+  const setVideoAspectRatio = (
+    videoId: string,
+    aspectRatio: 'auto' | 'vertical' | 'horizontal'
+  ) => {
+    const nextVideos = content.videos.map((item) =>
+      item.id === videoId ? { ...item, aspectRatio } : item
+    );
+    const nextSpans = { ...(content.videoLayoutSpans || {}) };
+    if (aspectRatio === 'vertical' && !nextSpans[videoId]) {
+      nextSpans[videoId] = 'tall';
+    } else if (aspectRatio === 'horizontal' && nextSpans[videoId] === 'tall') {
+      nextSpans[videoId] = 'wide';
+    }
+    onUpdateContent({
+      ...content,
+      videoLayoutMode: 'manual',
+      videos: nextVideos,
+      videoLayoutSpans: nextSpans,
+    });
+  };
+
   const cycleCadSpan = (e: React.MouseEvent, id: string, current: CadBlockSpan) => {
     e.stopPropagation();
-    const nextSpan = SPAN_ORDER[(SPAN_ORDER.indexOf(current) + 1) % SPAN_ORDER.length] as CadBlockSpan;
+    const nextSpan = CAD_SPAN_ORDER[(CAD_SPAN_ORDER.indexOf(current) + 1) % CAD_SPAN_ORDER.length];
     onUpdateContent({
       ...content,
       cadLayoutMode: 'manual',
@@ -226,7 +249,7 @@ export function AdminBoardPreview({
           </span>
         ) : (
           <span>
-            Manual mode active: hold Left or Right mouse button and drag any block (including Book an Edit) directly onto another block to place it there. Click a block&apos;s size tag to resize it, then click Push to Live.
+            Manual mode active: drag any block (including Book an Edit) onto another block to reorder. Use each block&apos;s Ratio &amp; Size dropdowns to pick exact width (3–12 cols), height (1–2 rows), and 9:16 / 16:9 ratio, then Push to Live.
           </span>
         )}
       </div>
@@ -253,21 +276,14 @@ export function AdminBoardPreview({
           </div>
 
           {kind === 'videos' && videoLayout && (
-            <div className="grid grid-cols-12 auto-rows-[56px] gap-2 grid-flow-dense">
+            <div className="grid grid-cols-12 auto-rows-[64px] gap-2 grid-flow-dense">
               {videoLayout.items.map((entry, idx) => {
                 if (entry.kind === 'booking') {
                   const role = entry.role;
                   const isDragging = drag.draggingId === BOOKING_TILE_ID;
                   const isDropTarget =
                     drag.overId === BOOKING_TILE_ID && drag.draggingId !== BOOKING_TILE_ID;
-                  const spanCls =
-                    role === 'hero'
-                      ? 'col-span-6 row-span-2'
-                      : role === 'tall'
-                      ? 'col-span-3 row-span-2'
-                      : role === 'wide'
-                      ? 'col-span-6 row-span-1'
-                      : 'col-span-3 row-span-1';
+                  const spanCls = getVideoSpanMeta(role).previewClass;
 
                   return (
                     <div
@@ -295,15 +311,32 @@ export function AdminBoardPreview({
                           #{idx + 1} · BOOK CTA
                         </span>
 
-                        <button
-                          type="button"
+                        <select
+                          aria-label="Book an Edit block size"
+                          value={role}
                           onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => cycleVideoSpan(e, BOOKING_TILE_ID, role)}
-                          title="Click to resize Book an Edit block"
-                          className="rounded bg-black/80 px-1.5 py-0.5 text-[8px] uppercase text-white hover:text-[var(--accent)]"
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            setVideoSpan(BOOKING_TILE_ID, e.target.value as VideoBlockSpan)
+                          }
+                          title="Choose width × height for Book an Edit block"
+                          className="rounded border border-white/15 bg-black/85 px-1.5 py-0.5 text-[9px] uppercase text-white outline-none hover:border-[var(--accent)] cursor-pointer"
                         >
-                          {SPAN_LABEL[role]}
-                        </button>
+                          <optgroup label="1 Row Wide">
+                            {ONE_ROW_SIZES.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="2 Rows Tall">
+                            {TWO_ROW_SIZES.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
                       </div>
 
                       <div className="relative z-10 flex items-center justify-between gap-2 min-w-0">
@@ -330,14 +363,7 @@ export function AdminBoardPreview({
                 const vert = isVerticalVideo(v);
                 const isDragging = drag.draggingId === v.id;
                 const isDropTarget = drag.overId === v.id && drag.draggingId !== v.id;
-                const spanCls =
-                  role === 'hero'
-                    ? 'col-span-6 row-span-2'
-                    : role === 'tall'
-                    ? 'col-span-3 row-span-2'
-                    : role === 'wide'
-                    ? 'col-span-6 row-span-1'
-                    : 'col-span-3 row-span-1';
+                const spanCls = getVideoSpanMeta(role).previewClass;
 
                 return (
                   <div
@@ -365,24 +391,60 @@ export function AdminBoardPreview({
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/35" />
 
                     {/* Top Bar */}
-                    <div className="relative z-10 flex items-center justify-between gap-1 font-mono text-[9px]">
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-1 font-mono text-[9px]">
                       <span
                         className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold"
-                        style={{ backgroundColor: 'rgba(0,0,0,0.7)', color: 'var(--accent)' }}
+                        style={{ backgroundColor: 'rgba(0,0,0,0.75)', color: 'var(--accent)' }}
                       >
                         <GripVertical className="h-2.5 w-2.5 opacity-75" />
                         #{idx + 1} · {vert ? '9:16' : '16:9'}
                       </span>
 
-                      <button
-                        type="button"
+                      <div
+                        className="flex items-center gap-1"
                         onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => cycleVideoSpan(e, v.id, role)}
-                        title="Click to resize block"
-                        className="rounded bg-black/80 px-1.5 py-0.5 text-[8px] uppercase text-white hover:text-[var(--accent)]"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {SPAN_LABEL[role]}
-                      </button>
+                        <select
+                          aria-label={`Ratio for ${v.title || 'cut'}`}
+                          value={v.aspectRatio || 'auto'}
+                          onChange={(e) =>
+                            setVideoAspectRatio(
+                              v.id,
+                              e.target.value as 'auto' | 'vertical' | 'horizontal'
+                            )
+                          }
+                          title="Choose video ratio (Auto, 9:16 Vertical, or 16:9 Horizontal)"
+                          className="rounded border border-white/15 bg-black/85 px-1 py-0.5 text-[8px] uppercase text-white outline-none hover:border-[var(--accent)] cursor-pointer"
+                        >
+                          <option value="auto">Auto</option>
+                          <option value="vertical">9:16</option>
+                          <option value="horizontal">16:9</option>
+                        </select>
+
+                        <select
+                          aria-label={`Size for ${v.title || 'cut'}`}
+                          value={role}
+                          onChange={(e) => setVideoSpan(v.id, e.target.value as VideoBlockSpan)}
+                          title="Choose block width × height on grid"
+                          className="rounded border border-white/15 bg-black/85 px-1 py-0.5 text-[8px] uppercase text-white outline-none hover:border-[var(--accent)] cursor-pointer"
+                        >
+                          <optgroup label="1 Row Wide">
+                            {ONE_ROW_SIZES.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="2 Rows Tall">
+                            {TWO_ROW_SIZES.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </div>
                     </div>
 
                     {/* Title */}
@@ -439,7 +501,7 @@ export function AdminBoardPreview({
                         title="Click to resize block"
                         className="rounded bg-black/60 px-1.5 py-0.5 text-[8px] uppercase hover:text-[var(--accent)]"
                       >
-                        {SPAN_LABEL[span]}
+                        {CAD_SPAN_LABEL[span]}
                       </button>
                     </div>
 

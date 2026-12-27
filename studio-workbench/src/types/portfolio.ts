@@ -167,7 +167,17 @@ export interface SiteCopy {
   };
 }
 
-export type VideoBlockSpan = 'hero' | 'tall' | 'compact' | 'wide';
+export type VideoBlockSpan =
+  | 'compact'
+  | 'wide4'
+  | 'wide'
+  | 'wide9'
+  | 'banner'
+  | 'tall'
+  | 'square'
+  | 'hero'
+  | 'feature9'
+  | 'full';
 export type CadBlockSpan = 'hero' | 'tall' | 'compact' | 'wide';
 
 export interface PortfolioContent {
